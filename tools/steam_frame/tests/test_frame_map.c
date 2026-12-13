@@ -8,6 +8,7 @@
 //   - the right stick's up or down doing anything in the game (it only turns, and scrolls in a menu);
 //   - a button for the flat screen view (that's the vr_flat_screen setting) or the D-pad crowbar.
 // With --markdown it prints the table for the docs.
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -45,8 +46,34 @@ static bool handAction(int action)
 	return action == ACT_BACKPACK || action == ACT_USE || action == ACT_USE_OFF || action == ACT_STEADY || action == ACT_NONE;
 }
 
+static void testMoveStick(void)
+{
+	float x = 0.0f, y = 0.2f;
+	if (VrFrameMap_MoveStick(&x, &y))
+		FAIL("run inside the dead zone");
+	x = 0.3f;
+	y = -0.4f;
+	if (!VrFrameMap_MoveStick(&x, &y) || x != 0.3f || y != -0.4f)
+		FAIL("lost analog travel");
+
+	// Sweep the square boundary, including held cardinal and diagonal inputs.
+	for (int edge = 0; edge < 4; ++edge) {
+		for (int step = -100; step <= 100; ++step) {
+			const float limit = edge < 2 ? 1.0f : -1.0f;
+			const float a = edge % 2 ? limit : step / 100.0f;
+			const float b = edge % 2 ? step / 100.0f : limit;
+			x = a;
+			y = b;
+			if (!VrFrameMap_MoveStick(&x, &y) || fabsf(x*x + y*y - 1) > 1e-5f ||
+			    fabsf(x*b - y*a) > 1e-5f || x*a + y*b <= 0)
+				FAIL("wrong run vector at %.2f, %.2f", a, b);
+		}
+	}
+}
+
 int main(int argc, char** argv)
 {
+	testMoveStick();
 	int rowCount;
 	const frameMapRow_t* rows = VrFrameMap_Rows(&rowCount);
 

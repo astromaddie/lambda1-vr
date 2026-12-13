@@ -19,19 +19,19 @@ cxx="${CXX:-clang++}"
 
 # vr-diag.ini parser and the BMP writer
 cc="${CC:-clang}"
-"$cc" -std=c11 -Wall -Wextra -Werror -I"$vr" "$here/test_diag_core.c" "$vr/VrDiagCore.c" "$vr/VrFrameMap.c" -lm -o "$out/test_diag_core"
+"$cc" -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -I"$vr" "$here/test_diag_core.c" "$vr/VrDiagCore.c" "$vr/VrFrameMap.c" -lm -o "$out/test_diag_core"
 "$out/test_diag_core"
 
 # eye offsets, cant, the HUD shift against a projected point, the layer pose
-"$cc" -std=c11 -Wall -Wextra -Werror -I"$vr" "$here/test_eye_math.c" "$vr/VrEyeMath.c" -lm -o "$out/test_eye_math"
+"$cc" -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -I"$vr" "$here/test_eye_math.c" "$vr/VrEyeMath.c" -lm -o "$out/test_eye_math"
 "$out/test_eye_math"
 
 # the menu laser: the ray against the screen quad, the beam and dot poses
-"$cc" -std=c11 -Wall -Wextra -Werror -I"$vr" "$here/test_pointer_math.c" "$vr/VrPointerMath.c" -lm -o "$out/test_pointer_math"
+"$cc" -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -I"$vr" "$here/test_pointer_math.c" "$vr/VrPointerMath.c" -lm -o "$out/test_pointer_math"
 "$out/test_pointer_math"
 
 # the controller map: no input doing two things, every action reachable, aliases only where listed
-"$cc" -std=c11 -Wall -Wextra -Werror -I"$vr" "$here/test_frame_map.c" "$vr/VrFrameMap.c" -o "$out/test_frame_map"
+"$cc" -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -I"$vr" "$here/test_frame_map.c" "$vr/VrFrameMap.c" -lm -o "$out/test_frame_map"
 "$out/test_frame_map"
 
 # deploy.sh: syntax, and it must refuse to install or launch without the booking

@@ -29,23 +29,20 @@ DEFAULT_OUT = os.path.join(root, 'Projects', 'Android', 'build', 'frame-assets',
 # One line per thing, "Action = Button", as the Quest's text does. It's the map in VrFrameMap.c
 # (docs/STEAM_FRAME_VR.md, Controls). Keep them in step.
 LINES = [
-    'Button Mapping (Steam Frame):',
-    'Move = Left stick / Turn = Right stick',
+    'Move/Run = Left stick / Turn = Right stick',
     'Fire = Right trigger / Alt fire = Left trigger',
     'Jump = A / Use = X / Reload = Y',
     'Crouch = B (hold) / Click left stick',
     'Flashlight = Click right stick / View',
     'Weapons = LB / RB or D-pad left / right',
-    'Last weapon = D-pad up',
-    'Laser sight = D-pad down',
+    'D-pad up = Last weapon / Down = Laser',
     'Crowbar = Grip behind your head',
-    'Two handed guns = Left grip',
-    'Right grip = Use (grab, push, pull)',
+    'Left grip = Steady / Right grip = Use',
     'Pause = Menu / Quick save = Hold Menu',
     'Recentre = Hold View 1 s (3 s = set height)',
 ]
 INK = (232, 232, 232)
-PITCH = 11
+PITCH = 10  # Stay above the Controls banner in the square Frame view.
 X, Y, MAX_WIDTH = 18, 3, 232
 
 FONTS = [

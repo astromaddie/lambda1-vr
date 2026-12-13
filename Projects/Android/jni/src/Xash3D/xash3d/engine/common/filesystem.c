@@ -1136,7 +1136,16 @@ void FS_Rescan( void )
 	MsgDev( D_NOTE, "FS_Rescan( %s )\n", GI->title );
 	FS_ClearSearchPath();
 
-#ifdef __ANDROID__
+#ifdef L1VR_NATIVE_FRAME
+	// The installer keeps the menu art and sounds beside the executable.
+	// Mount them below the game and the player's loose overrides, as on Android.
+	char *base = SDL_GetBasePath();
+	if( base )
+	{
+		FS_AddPack_Fullpath( va( "%sextras.pak", base ), NULL, false, FS_NOWRITE_PATH | FS_CUSTOM_PATH );
+		SDL_free( base );
+	}
+#elif defined( __ANDROID__ )
 	char *str;
 	if( str = getenv("XASH3D_EXTRAS_PAK1") )
 		FS_AddPack_Fullpath( str, NULL, false, FS_NOWRITE_PATH | FS_CUSTOM_PATH );

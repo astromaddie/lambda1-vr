@@ -238,10 +238,20 @@ void VrInputFrame_Apply(const frameRaw_t* raw)
 	off->IndexTrigger = 0.0f;
 	dom->GripTrigger = HAS(ACT_BACKPACK) ? 1.0f : 0.0f;
 	off->GripTrigger = HAS(ACT_STEADY) ? 1.0f : 0.0f;
-	dom->Joystick.x = raw->stickRightX;
-	dom->Joystick.y = 0.0f;
-	off->Joystick.x = raw->stickLeftX;
-	off->Joystick.y = raw->stickLeftY;
+	const int scheme = vr_control_scheme ? vr_control_scheme->integer : RIGHT_HANDED_DEFAULT;
+	const bool one = scheme == ONE_CONTROLLER_RIGHT || scheme == ONE_CONTROLLER_LEFT;
+	const bool swapped = scheme == RIGHT_HANDED_ALT2 || scheme == LEFT_HANDED_ALT_2;
+	ovrInputStateTrackedRemote *move = swapped ? dom : off;
+	ovrInputStateTrackedRemote *turn = swapped ? off : dom;
+	turn->Joystick.x = raw->stickRightX;
+	turn->Joystick.y = 0.0f;
+	move->Joystick.x = raw->stickLeftX;
+	move->Joystick.y = raw->stickLeftY;
+
+	// Use the existing run path. It compensates head motion separately and
+	// still lets a light stick press walk. One-controller mode has its own toggle.
+	if (!menu && !one && VrFrameMap_MoveStick(&move->Joystick.x, &move->Joystick.y))
+		off->Buttons |= xrButton_Trigger;
 
 	// commands the scheme code doesn't have
 	if (PRESSED(ACT_RECENTRE)) {

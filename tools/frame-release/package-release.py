@@ -5,7 +5,7 @@ import hashlib
 import sys
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-NAME = "Lambda1VR-v0.2.0-SteamFrame"
+NAME = "Lambda1VR-v0.2.1-rc1-SteamFrame"
 HERE = Path(__file__).resolve().parent
 INSTALLER = ['install-lambda1vr.sh',
  'install.py',
@@ -19,6 +19,7 @@ INSTALLER = ['install-lambda1vr.sh',
 PROGRAM = ['Lambda1VR',
  'defaults/commands.lst',
  'defaults/config.cfg',
+ 'defaults/resource/background/800_1_a_loading.tga',
  'defaults/sprites/pointer.tga',
  'defaults/sprites/s_stealth.spr',
  'defaults/sprites/scope.tga',

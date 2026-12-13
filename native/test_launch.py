@@ -59,6 +59,37 @@ class LaunchTest(unittest.TestCase):
                     os.chdir(cwd)
 
 
+    def test_repair_existing_menu(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            launcher = home / "launch.py"
+            shutil.copyfile(Path(__file__).with_name("launch.py"), launcher)
+            background = Path("resource/background")
+            first = background / "800_1_a_loading.tga"
+            (home / "defaults" / background).mkdir(parents=True)
+            (home / "defaults" / first).write_bytes(b"Frame")
+            user = home / "data"
+            (user / "valve/models").mkdir(parents=True)
+            (user / "valve/models/no_copy").touch()
+            apk = home / "models.apk"
+            with ZipFile(apk, "w") as archive:
+                for row in "123":
+                    for col in "abcd":
+                        archive.writestr(f"assets/background/800_{row}_{col}_loading.tga", b"APK")
+                archive.writestr("assets/background/../bad.tga", b"invalid")
+                archive.writestr("assets/models/test.mdl", b"unused")
+            load = runpy.run_path(str(launcher))["import_models"]
+            load(user, "valve")
+            dest = user / "valve" / background
+            self.assertEqual(len(list(dest.iterdir())), 12)
+            self.assertEqual((user / "valve" / first).read_bytes(), b"Frame")
+            self.assertFalse((user / "valve/models/test.mdl").exists())
+            self.assertFalse((dest.parent / "bad.tga").exists())
+            custom = dest / "800_3_d_loading.tga"
+            custom.write_bytes(b"custom")
+            load(user, "valve")
+            self.assertEqual(custom.read_bytes(), b"custom")
+
     def test_expansions(self):
         cwd = Path.cwd()
         with tempfile.TemporaryDirectory() as tmp, patch.dict(

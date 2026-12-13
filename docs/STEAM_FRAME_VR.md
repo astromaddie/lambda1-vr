@@ -180,7 +180,7 @@ and the grips are your hands.
 
 | Frame | Playing |
 | --- | --- |
-| Left stick | Move |
+| Left stick | Push partway to walk or all the way to run in the two-controller layouts |
 | Left stick click | Crouch (toggle). Physically ducking still works |
 | Right stick left / right | Turn (Lambda1VR's snap or smooth turn) |
 | Right stick click | Flashlight |

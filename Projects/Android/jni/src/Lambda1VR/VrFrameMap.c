@@ -1,4 +1,17 @@
 #include "VrFrameMap.h"
+#include <math.h>
+
+bool VrFrameMap_MoveStick(float *x, float *y)
+{
+	// Keep the scheme's gradual walk curve. Limit the radius before it raises
+	// the input to a power, so the corners can't outrun the cardinal directions.
+	const float radius = sqrtf((*x) * (*x) + (*y) * (*y));
+	if (radius > 1.0f) {
+		*x /= radius;
+		*y /= radius;
+	}
+	return radius > 0.2f; // same dead zone as nonLinearFilter
+}
 
 // The map. One physical input does one thing in a context: the rows of an input must not overlap
 // (the host test checks that, and that every action can be reached). The same action on two

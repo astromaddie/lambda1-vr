@@ -8,7 +8,7 @@ I build the game libraries for Half-Life, Blue Shift and Opposing Force. They sh
 
 I use a Linux checkout and GCC's AArch64 cross compiler. My SDK directory has ARM64 headers in `inc` (SDL2, GL, GLES3 for the shared declarations, and X11) and libraries in `lib` (SDL2, GL, GLX, X11, zlib and the OpenXR loader, including `libopenxr_loader.so.1`). The build reads the Android makefiles for their source lists with GNU Make. It doesn't run Gradle.
 
-I use the [Frame menu tile tool](../tools/steam_frame/make_frame_tile.py) with the original Android menu tile, Pillow and NumPy. Leave out `FRAME_TILE_SOURCE` to keep the existing background. If it has the old Quest controls printed on it, use the [Frame controls](STEAM_FRAME_VR.md#controls) instead.
+I use the [Frame menu tile tool](../tools/steam_frame/make_frame_tile.py) with the original Android menu tile, Pillow and NumPy. For the installer I set `FRAME_TILE_SOURCE` to the first tile from the pinned APK. A manual build can leave it out. If it has the old Quest controls printed on it, use the [Frame controls](STEAM_FRAME_VR.md#controls) instead.
 
 ```sh
 git submodule update --init Projects/Android/jni/src/hlsdk-xash3d Projects/Android/jni/src/hlsdk-xash3d-opfor
@@ -39,13 +39,19 @@ I install each expansion through Steam in the same library as Half-Life. Each VR
 
 The launcher checks for the opening map in the Steam install. It selects the matching ARM64 client and server from `lib/bshift` or `lib/gearbox` before starting the engine. Each expansion starts with a copy of the Half-Life controls and graphics settings and keeps its own config and saves under `$XDG_DATA_HOME/Lambda1VR`.
 
-The release installer downloads the pinned Team Beef APK as `models.apk` beside the launcher. It supplies the VR models, sprites and sounds for all three games. Older development installs can also use `~/devkit-game/Lambda1VR/Lambda1VR.apk`. The launcher copies missing files only and gives the campaign models priority. A `models/no_copy` file in an expansion profile disables the import. The APK is only an asset source. All three shortcuts run natively.
+The release installer downloads the pinned Team Beef APK as `models.apk` beside the launcher. It supplies the VR models, sprites and sounds for all three games. Older development installs can also use `~/devkit-game/Lambda1VR/Lambda1VR.apk`. The launcher copies missing files only and gives the campaign models priority. A `models/no_copy` file in an expansion profile disables model, sprite and sound imports. The APK is only an asset source. All three shortcuts run natively.
 
 Some expansion sounds can be missing or encoded as floating-point WAV. The engine expects 16-bit PCM.
 
 For a launch check I use an isolated copy of the profile and append `-dev 3 +map ba_tram1` or `-dev 3 +map of0a0` to the corresponding shortcut options. I check the map name, both HUD views, 2160 × 2160 eye buffers and an 8.33 ms period in the log. I check `/proc/<pid>/maps` for the campaign's client and server. I also check that a termination request during play closes the game without an Xash error dialog. The Frame now finishes the current frame before freeing the engine's command pool.
 
 In six-second stationary samples on the Frame, each opening map submitted 723 frames. The Blue Shift menu submitted 723 and the Opposing Force menu submitted 722. SteamVR reported no drops or reprojections in those four windows. I checked the base game on `c0a0` after the shutdown change too. These are opening map measurements.
+
+## Menu and movement checks
+
+On 13 December 2026 I ran the 0.2.0 installer payload and the patched build with the same Steam files and a clean test profile. I used `SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE="$PWD/menu.pcm" ./valve.sh -dev 3 +menu_controls`. I captured the menu before swapchain release. In six seconds I saw 3,951 failed shell image loads and silent PCM with 0.2.0. The fix brought this down to zero failed loads and 10,960 nonzero signed 16-bit samples. I checked the banner, checkboxes and both slider handles. The engine mounts the bundled `extras.pak` below the game files. The launcher fills in missing menu tiles from the installed APK and uses the generated Frame help tile.
+
+For movement I used `-dev 3 +map c1a0`. In a diagnostic build I fed left stick pairs to `VrInputFrame_Apply` after the OpenXR read and measured the length of the forward and side commands after `IN_EngineAppendMove`. I held each pair for 24 commands and skipped the first ten. With the default two-hand scheme, full straight input went from about 150 to 450 and (1, 1) went from 376 to 450. The game applies its own speed limit after that. At (0, 0.6) the new command was about 59. The host test in `tools/steam_frame/tests/run_tests.sh` checks the whole stick boundary.
 
 ## Rendering and checks
 

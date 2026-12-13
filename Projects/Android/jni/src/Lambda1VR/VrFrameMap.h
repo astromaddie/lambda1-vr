@@ -54,6 +54,10 @@ enum {
 	CTX_OFF_GRIP_AWAY = 16	// the other hand's grip was pressed with that hand well away from the weapon
 };
 
+// The two-hand schemes use the off-hand trigger bit for +speed and room-scale
+// compensation. Frame reserves the physical trigger for alternate fire.
+bool VrFrameMap_MoveStick(float *x, float *y);
+
 // What one physical input does in a context, ACT_NONE when nothing
 int VrFrameMap_Action(int input, int context, bool leftHanded);
 

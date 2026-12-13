@@ -68,6 +68,25 @@ def profile(here):
     return user
 
 
+def import_background(user, archive):
+    # Steam's 800x600 tiles can be black. Use the same background as the APK,
+    # with Frame controls on the first tile. Fill gaps on older profiles too.
+    rel = Path("resource/background")
+    dest = user / "valve" / rel
+    first = "800_1_a_loading.tga"
+    help_tile = Path(__file__).resolve().parent / "defaults" / rel / first
+    if help_tile.is_file():
+        dest.mkdir(parents=True, exist_ok=True)
+        copy_missing(help_tile, dest / first)
+    for entry in archive.namelist():
+        if not re.fullmatch(r"assets/background/800_[123]_[abcd]_loading\.tga", entry):
+            continue
+        name = Path(entry).name
+        if name != first and not (dest / name).exists():
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / name).write_bytes(archive.read(entry))
+
+
 def import_models(user, folder):
     # Xash may already have created an empty directory or gameinfo.txt.
     dest = user / folder
@@ -82,9 +101,12 @@ def import_models(user, folder):
     apk = Path(__file__).resolve().parent / "models.apk"
     if not apk.is_file():
         apk = Path.home() / "devkit-game/Lambda1VR/Lambda1VR.apk"
-    if not apk.is_file() or (dest / "models/no_copy").exists():
+    if not apk.is_file():
         return
     with ZipFile(apk) as archive:
+        import_background(user, archive)
+        if (dest / "models/no_copy").exists():
+            return
         # Expansion maps can shadow the base VR models with desktop ones.
         # Prefer the campaign replacements (e.g. Barney's hand) over shared assets.
         for prefix in (Path("assets", folder), Path("assets")):
