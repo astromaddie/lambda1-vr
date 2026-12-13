@@ -147,6 +147,11 @@ def main(args):
     import_models(user, folder)
     os.environ.update(XASH3D_BASEDIR=str(user), XASH3D_RODIR=str(game),
                       XASH3D_GAMEDIR=folder, SDL_VIDEODRIVER="x11")
+    # Turnip can lose moving geometry on the Frame's tiled render path.
+    # Use system memory for this game only. Leave explicit GMEM overrides alone.
+    flags = os.getenv("TU_DEBUG", "")
+    if not {"sysmem", "gmem"}.intersection(re.split(r"[,\s]+", flags)):
+        os.environ["TU_DEBUG"] = flags + ",sysmem" if flags else "sysmem"
     os.chdir(user)
     binary = str(here / "Lambda1VR")
     os.execv(binary, [binary, "-game", folder, *args])

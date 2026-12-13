@@ -825,6 +825,39 @@ void CL_UpdateBmodelVars( cl_entity_t *ent, entity_state_t *newstate, qboolean n
 		VectorCopy( ent->curstate.angles, ent->latched.prevangles );
 }
 
+#ifdef L1VR_NATIVE_FRAME
+// A talker's look target can swing from one side to the other on a single
+// 100 ms update, then immediately swing back. Limit just the head controller.
+// The studio renderer interpolates between these targets for both eyes.
+static byte CL_HeadTurn( const entity_state_t *from, const entity_state_t *to )
+{
+	const byte target = to->controller[0];
+	const float dt = to->animtime - from->animtime;
+	if( target == from->controller[0] || to->movetype != MOVETYPE_STEP ||
+		from->modelindex != to->modelindex || to->effects & EF_NOINTERP ||
+		from->animtime <= 0 || dt < 0 || dt > 0.5f )
+		return target;
+
+	model_t *model = Mod_Handle( to->modelindex );
+	studiohdr_t *hdr = model ? Mod_Extradata( model ) : NULL;
+	if( !hdr || !hdr->numbonecontrollers )
+		return target;
+
+	const mstudiobonecontroller_t *ctrl = (const void *)((byte *)hdr + hdr->bonecontrollerindex);
+	if( ctrl->index != 0 || ctrl->type != STUDIO_XR || ctrl->bone < 0 ||
+		ctrl->bone >= hdr->numbones || ctrl->end <= ctrl->start )
+		return target;
+	const mstudiobone_t *bones = (const void *)((byte *)hdr + hdr->boneindex);
+	if( !Q_stristr( bones[ctrl->bone].name, " Head" ))
+		return target;
+
+	// Allow 180 degrees/second. Repeated snapshots of one tick get no extra turn.
+	const int step = Q_rint( 180.0f * dt * 255.0f / ( ctrl->end - ctrl->start ));
+	const int last = from->controller[0];
+	return bound( last - step, (int)target, last + step );
+}
+#endif
+
 void CL_DeltaEntity( sizebuf_t *msg, frame_t *frame, int newnum, entity_state_t *old, qboolean unchanged )
 {
 	cl_entity_t	*ent;
@@ -908,9 +941,25 @@ void CL_DeltaEntity( sizebuf_t *msg, frame_t *frame, int newnum, entity_state_t 
 		ent->prevstate = ent->curstate;
 	}
 
+#ifdef L1VR_NATIVE_FRAME
+	entity_state_t pose;
+#endif
 	// NOTE: always check modelindex for new state not current
 	if( Mod_GetType( state->modelindex ) == mod_studio )
 	{
+#ifdef L1VR_NATIVE_FRAME
+		if( !newent && !ent->player && NET_IsLocalAddress( cls.netchan.remote_address ))
+		{
+			byte turn = CL_HeadTurn( &ent->curstate, state );
+			if( turn != state->controller[0] )
+			{
+				// Leave the packet intact for decoding the next delta.
+				pose = *state;
+				pose.controller[0] = turn;
+				state = &pose;
+			}
+		}
+#endif
 		CL_UpdateStudioVars( ent, state, newent );
 	}
 	else if( Mod_GetType( state->modelindex ) == mod_brush )

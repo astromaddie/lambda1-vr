@@ -2508,8 +2508,8 @@ static void TBXR_LogEyeViews(const XrView* views, XrViewStateFlags flags)
 	const XrVector3f d = {views[1].pose.position.x - views[0].pose.position.x,
 						  views[1].pose.position.y - views[0].pose.position.y,
 						  views[1].pose.position.z - views[0].pose.position.z};
-	ALOGI("[openxr] eye separation %.1f mm (the engine uses a fixed %.1f mm times vr_worldscale)",
-		  sqrtf(d.x * d.x + d.y * d.y + d.z * d.z) * 1000.0f, 65.0f);
+	ALOGI("[openxr] runtime eye separation %.1f mm",
+		  sqrtf(d.x * d.x + d.y * d.y + d.z * d.z) * 1000.0f);
 }
 #endif
 

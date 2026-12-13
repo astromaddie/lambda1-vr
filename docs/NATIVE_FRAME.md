@@ -53,6 +53,16 @@ On 13 December 2026 I ran the 0.2.0 installer payload and the patched build with
 
 For movement I used `-dev 3 +map c1a0`. In a diagnostic build I fed left stick pairs to `VrInputFrame_Apply` after the OpenXR read and measured the length of the forward and side commands after `IN_EngineAppendMove`. I held each pair for 24 commands and skipped the first ten. With the default two-hand scheme, full straight input went from about 150 to 450 and (1, 1) went from 376 to 450. The game applies its own speed limit after that. At (0, 0.6) the new command was about 59. The host test in `tools/steam_frame/tests/run_tests.sh` checks the whole stick boundary.
 
+## Lift and scientist checks on Frame
+
+I saw the lift blink out in the maintenance shaft even though Xash drew the cage for both eyes. The native launcher sets `TU_DEBUG=sysmem` for this process to use Turnip's system memory render path. If you already specify `gmem` or `sysmem`, it keeps that choice. Other games keep their own settings.
+
+I compared the same stationary view at 72 Hz with a temporary profile. For a quick visual check, run `./launch.py -dev 3 +map c1a0a`, take the lift down and look at the door from inside the cage. The floor and rails should stay solid.
+
+For the frame counts I used a diagnostic build with brush `*32` at Z −868 and the camera at (732, 2112, −78), pitch 11°, yaw −20°. I sampled a row of 2160 pixels 40% up each eye before releasing its swapchain image. I counted rows with a mean absolute RGB difference above 10 from that eye's median row on a 0–255 scale. I got 43 of 419 on the left and 36 of 418 on the right with RC1. With RC2 I got zero on both. Disabling Zink reordering also helped the lift but made the scientists flicker, so I left reordering alone.
+
+For the airlock I used `+map c1a0e` and watched both scientists turn and walk to the panels. Their head targets can reverse in one 100 ms update. I limited the head controller to 180° per second on the local client. Body animation still contributes to the total turn. I sampled the rendered head bones over roughly 100 ms windows as the scripted walk started. Peak turns fell from 87° and 71° to 43° and 37°. Both figures include body rotation.
+
 ## Rendering and checks
 
 I let GL allocate texture names so Xash can't reuse one of SteamVR's eye textures. The renderer still uses Xash's own array indices for game handles. I also build the gamma tables before the first texture upload. Without that step I got a visible chapter title over a black world.

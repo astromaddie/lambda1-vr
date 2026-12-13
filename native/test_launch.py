@@ -39,6 +39,7 @@ class LaunchTest(unittest.TestCase):
                 (game / "valve/maps/c0a0.bsp").touch()
                 (apps / "appmanifest_70.acf").write_text('"installdir" "Half-Life"')
                 try:
+                    os.environ.pop("TU_DEBUG", None)
                     runpy.run_path(str(launcher), run_name="__main__")
                     self.assertEqual(os.environ["XASH3D_RODIR"], str(game))
                     self.assertEqual(Path.cwd(), here / ".local/share/Lambda1VR")
@@ -52,6 +53,7 @@ class LaunchTest(unittest.TestCase):
                     self.assertEqual(save.read_bytes(), b"original")
                     save.write_bytes(b"progress")
                     runpy.run_path(str(launcher), run_name="__main__")
+                    self.assertEqual(os.environ["TU_DEBUG"], "sysmem")
                     self.assertEqual(config.read_bytes(), legacy)
                     self.assertEqual(save.read_bytes(), b"progress")
                     self.assertEqual((old / "save/test.sav").read_bytes(), b"original")
@@ -129,7 +131,7 @@ class LaunchTest(unittest.TestCase):
                     execute.assert_not_called()
                     (modules / "libserver.so").touch()
                     try:
-                        with patch.dict(os.environ):
+                        with patch.dict(os.environ, TU_DEBUG="nolrz"):
                             runpy.run_path(str(launcher), run_name="__main__")
                             self.assertEqual(execute.call_args.args[1][1:], args)
                             self.assertEqual(os.environ["XASH3D_GAMEDIR"], folder)
@@ -140,6 +142,10 @@ class LaunchTest(unittest.TestCase):
                             self.assertFalse((user / folder / "save/autosave.sav").exists())
                             cfg.write_text("custom")
                             runpy.run_path(str(launcher), run_name="__main__")
+                            self.assertEqual(os.environ["TU_DEBUG"], "nolrz,sysmem")
+                            os.environ["TU_DEBUG"] = "nolrz,gmem"
+                            runpy.run_path(str(launcher), run_name="__main__")
+                            self.assertEqual(os.environ["TU_DEBUG"], "nolrz,gmem")
                             self.assertEqual(cfg.read_text(), "custom")
                     finally:
                         os.chdir(cwd)

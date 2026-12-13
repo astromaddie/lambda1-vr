@@ -6,7 +6,7 @@ I ported [Team Beef’s Lambda1VR](https://github.com/Team-Beef-Studios/Lambda1V
 
 1. Install the original [Half-Life](https://store.steampowered.com/app/70/) on your Frame. Half-Life: Source uses a different engine.
 2. Install any expansions you own in the same Steam library. Exit Steam fully.
-3. Extract the installer ZIP and open a terminal in the extracted folder. Run `bash install-lambda1vr.sh`.
+3. Download the [0.2.1 RC2 installer ZIP](https://github.com/astromaddie/lambda1-vr/releases/tag/v0.2.1-rc2), extract it and open a terminal in the extracted folder. Run `bash install-lambda1vr.sh`.
 4. Open Steam and launch a campaign from the library. To add an expansion later, install it in Steam, exit Steam and run the installer again.
 
 | Library entry | Steam game | Opening map |
