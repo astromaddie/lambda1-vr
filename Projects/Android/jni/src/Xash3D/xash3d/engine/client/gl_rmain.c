@@ -1304,8 +1304,10 @@ void R_BeginFrame( qboolean clearScene )
 
 	R_Set2DMode( true );
 
+#ifndef L1VR_NATIVE_FRAME
 	// draw buffer stuff
 	pglDrawBuffer( GL_BACK );
+#endif
 
 	// texturemode stuff
 	// update texture parameters
@@ -1392,10 +1394,12 @@ void R_EndFrame( void )
 	else
 		R_Set2DMode( false );
 
+#ifndef L1VR_NATIVE_FRAME
 #ifdef XASH_SDL
 	SDL_GL_SwapWindow( host.hWnd );
 #elif defined __ANDROID__ // For direct android backend
 	Android_SwapBuffers();
+#endif
 #endif
 }
 

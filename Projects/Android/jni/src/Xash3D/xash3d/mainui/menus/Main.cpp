@@ -340,8 +340,10 @@ void CMenuMain::_Init( void )
 #endif
 	AddItem( quit );
 
+#ifndef L1VR_NATIVE_FRAME
 	AddItem( minimizeBtn );
 	AddItem( quitButton );
+#endif
 }
 
 /*
@@ -396,12 +398,14 @@ UI_Main_Precache
 */
 void UI_Main_Precache( void )
 {
+#ifndef L1VR_NATIVE_FRAME
 	EngFuncs::PIC_Load( ART_MINIMIZE_N );
 	EngFuncs::PIC_Load( ART_MINIMIZE_F );
 	EngFuncs::PIC_Load( ART_MINIMIZE_D );
 	EngFuncs::PIC_Load( ART_CLOSEBTN_N );
 	EngFuncs::PIC_Load( ART_CLOSEBTN_F );
 	EngFuncs::PIC_Load( ART_CLOSEBTN_D );
+#endif
 
 	// precache .avi file and get logo width and height
 	EngFuncs::PrecacheLogo( "logo.avi" );

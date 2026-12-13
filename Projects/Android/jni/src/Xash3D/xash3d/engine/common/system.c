@@ -782,6 +782,15 @@ void L1VR_exit(int exitCode);
 void Sys_Quit( void )
 {
 	MsgDev( D_INFO, "Shutting down...\n" );
+#ifdef L1VR_NATIVE_FRAME
+	// SDL can request quit in Host_BeginFrame. Keep the command pool alive
+	// until the VR loop finishes the frame and calls Host_Shutdown itself.
+	if( host.state == HOST_FRAME || host.state == HOST_NOFOCUS || host.state == HOST_SLEEP )
+	{
+		L1VR_exit(0);
+		return;
+	}
+#endif
 	Host_Shutdown();
 	L1VR_exit(0);
 }

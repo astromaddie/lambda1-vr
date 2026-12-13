@@ -5,9 +5,11 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <sys/prctl.h>					// for prctl( PR_SET_NAME )
+#ifndef L1VR_NATIVE_FRAME
 #include <android/log.h>
 #include <android/native_window_jni.h>	// for native window JNI
 #include <android/input.h>
+#endif
 
 #include "argtable3.h"
 #include "VrInput.h"
@@ -15,7 +17,6 @@
 #include "VrCommon.h"
 #ifdef L1VR_STEAM_FRAME
 #include "VrEyeMath.h"
-#include "VrDiag.h"
 #endif
 
 #include <common/common.h>
@@ -26,17 +27,23 @@
 #include <client/touch.h>
 #include <client/client.h>
 
+#ifdef L1VR_NATIVE_FRAME
+void CL_FinishVRFrame(void);
+#else
 #include "../gl4es/src/gl/loader.h"
+#endif
 
 
 //Let's go to the maximum!
 extern float SS_MULTIPLIER;
 
 //Where the game data is, the same folder the Java side uses
+#ifndef L1VR_NATIVE_FRAME
 #ifdef L1VR_STEAM_FRAME
 #define L1VR_DATA_DIR "/sdcard/Documents/Lambda1VR"
 #else
 #define L1VR_DATA_DIR "/sdcard/xash"
+#endif
 #endif
 
 /* global arg_xxx structs */
@@ -513,7 +520,9 @@ convar_t	*vr_flat_screen;
 #endif
 
 
+#ifndef L1VR_NATIVE_FRAME
 void initialize_gl4es();
+#endif
 
 void VR_Init()
 {
@@ -590,7 +599,11 @@ void VR_Init()
         }
     }
     vr_hud_distance = Cvar_Get( "vr_hud_distance", "1.0", CVAR_ARCHIVE, "How far ahead the HUD sits, in metres" );
+#ifdef L1VR_NATIVE_FRAME
+    vr_refresh_rate = Cvar_Get("vr_refresh_rate", "120", CVAR_ARCHIVE, "Preferred headset refresh rate");
+#else
     vr_refresh_rate = Cvar_Get( "vr_refresh_rate", "90", CVAR_ARCHIVE, "The display refresh rate to ask for, the highest the runtime offers that isn't over this" );
+#endif
     vr_resolution_scale = Cvar_Get( "vr_resolution_scale", "1.25", CVAR_ARCHIVE, "Eye image size as a multiple of the runtime's recommended one (1.25 is the panel's 2160 on the Steam Frame), 0.5 to 2" );
     vr_flat_screen = Cvar_Get( "vr_flat_screen", "0", CVAR_ARCHIVE, "1 shows the game on a flat screen in front of you instead of around you. The controllers only point and click then, like in a menu" );
     vr_hud_level = Cvar_Get( "vr_hud_level", "1", CVAR_ARCHIVE, "1 keeps the HUD, text, and camera-facing sprites level when the head rolls, 0 lets them roll with the head" );
@@ -657,6 +670,12 @@ void VR_HandleControllerInput() {
 	}
 }
 
+#ifdef L1VR_NATIVE_FRAME
+int main(int count, char **args)
+{
+    argc = count;
+    argv = args;
+#else
 void * AppThreadFunction( void * parm )
 {
 	gAppThread = (ovrAppThread *) parm;
@@ -666,14 +685,12 @@ void * AppThreadFunction( void * parm )
 	java.ActivityObject = gAppThread->ActivityObject;
 
 	prctl( PR_SET_NAME, (long)"AppThreadFunction", 0, 0, 0 );
+#endif
 
 	xash_initialised = false;
 	
 
 	TBXR_InitialiseOpenXR();
-#ifdef L1VR_STEAM_FRAME
-	VrDiag_Init();
-#endif
 
 	Host_Main(argc, (const char**)argv, "valve", false, NULL);
 
@@ -692,8 +709,9 @@ void * AppThreadFunction( void * parm )
 	TBXR_InitActions();
 	TBXR_WaitForSessionActive();
 
-	//Always use this folder
+#ifndef L1VR_NATIVE_FRAME
 	chdir(L1VR_DATA_DIR);
+#endif
 
 	bool destroyed = false;
 	while (!destroyed)
@@ -723,12 +741,10 @@ void * AppThreadFunction( void * parm )
 					lastRate = rate;
 				}
 			}
-			VrDiag_FrameBegin();
 			if (!TBXR_ShouldRender())
 			{
 				//Standby: keep the frame loop going, but the game waits too
 				TBXR_submitFrame();
-				VrDiag_FrameEnd();
 				continue;
 			}
 #endif
@@ -748,11 +764,7 @@ void * AppThreadFunction( void * parm )
 				{
 					TBXR_prepareEyeBuffer(eye);
 
-#ifdef L1VR_STEAM_FRAME
-					if (TBXR_ShouldRender())
-#else
 					if (gAppState.FrameState.shouldRender)
-#endif
 					{
 						if (isScopeEngaged())
 						{
@@ -858,18 +870,19 @@ void * AppThreadFunction( void * parm )
 						GL( glDisable( GL_SCISSOR_TEST ) );
 					}
 
-#ifdef L1VR_STEAM_FRAME
-					VrDiag_AfterEye(eye);
-#endif
 					TBXR_finishEyeBuffer(eye);
+#ifdef L1VR_NATIVE_FRAME
+					// A menu or cinema quad only uses the first swapchain.
+					if (VR_UseScreenLayer()) break;
+#endif
 				}
 
+#ifdef L1VR_NATIVE_FRAME
+				CL_FinishVRFrame();
+#endif
 				Host_EndFrame();
 
 				TBXR_submitFrame();
-#ifdef L1VR_STEAM_FRAME
-				VrDiag_FrameEnd();
-#endif
 			}
 		}
 	}
@@ -886,9 +899,19 @@ void * AppThreadFunction( void * parm )
 		exit(0); // in case Java doesn't do the job
 	}
 
+#ifdef L1VR_NATIVE_FRAME
+    return 0;
+#else
 	return NULL;
+#endif
 }
 
+#ifdef L1VR_NATIVE_FRAME
+void VR_Shutdown(void)
+{
+    L1VR_exit(0);
+}
+#else
 /*
 ================================================================================
 
@@ -1125,3 +1148,4 @@ JNIEXPORT void JNICALL Java_com_drbeef_lambda1vr_GLES3JNILib_onSurfaceDestroyed(
 	ANativeWindow_release( appThread->NativeWindow );
 	appThread->NativeWindow = NULL;
 }
+#endif

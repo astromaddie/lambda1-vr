@@ -502,8 +502,12 @@ void VID_ImageAdjustGamma( byte *in, uint width, uint height )
 	}
 }
 
+#ifdef L1VR_NATIVE_FRAME
+int Frame_ReadPreview( int width, int height, int w, int h, void *pixels );
+#endif
 qboolean VID_ScreenShot( const char *filename, int shot_type )
 {
+	enum { preview_width = 320, preview_height = 200 };
 	rgbdata_t *r_shot;
 	uint	flags = IMAGE_FLIP_Y;
 	int	width = 0, height = 0;
@@ -514,13 +518,28 @@ qboolean VID_ScreenShot( const char *filename, int shot_type )
 	r_shot->height = (glState.height + 3) & ~3;
 	r_shot->flags = IMAGE_HAS_COLOR | IMAGE_HAS_ALPHA;
 	r_shot->type = PF_RGBA_32;
-	r_shot->size = r_shot->width * r_shot->height * PFDesc[r_shot->type].bpp;
 	r_shot->palette = NULL;
-	r_shot->buffer = Mem_Alloc( r_temppool, r_shot->size );
-
-	// get screen frame
-	pglPixelStorei(GL_PACK_ALIGNMENT, 1);	// PANDORA, just in case
-	pglReadPixels( 0, 0, r_shot->width, r_shot->height, GL_RGBA, GL_UNSIGNED_BYTE, r_shot->buffer );
+	r_shot->buffer = NULL;
+	pglPixelStorei( GL_PACK_ALIGNMENT, 1 );
+#ifdef L1VR_NATIVE_FRAME
+	if( shot_type == VID_MINISHOT )
+	{
+		byte *preview = Mem_Alloc( r_temppool, preview_width * preview_height * 4 );
+		if( Frame_ReadPreview( glState.width, glState.height, preview_width, preview_height, preview ))
+		{
+			r_shot->width = preview_width;
+			r_shot->height = preview_height;
+			r_shot->buffer = preview;
+		}
+		else Mem_Free( preview );
+	}
+#endif
+	r_shot->size = r_shot->width * r_shot->height * PFDesc[r_shot->type].bpp;
+	if( !r_shot->buffer )
+	{
+		r_shot->buffer = Mem_Alloc( r_temppool, r_shot->size );
+		pglReadPixels( 0, 0, r_shot->width, r_shot->height, GL_RGBA, GL_UNSIGNED_BYTE, r_shot->buffer );
+	}
 	switch( shot_type )
 	{
 	case VID_SCREENSHOT:
@@ -546,9 +565,10 @@ qboolean VID_ScreenShot( const char *filename, int shot_type )
 		}
 		break;
 	case VID_MINISHOT:
-		flags |= IMAGE_RESAMPLE;
-		height = 200;
-		width = 320;
+		height = preview_height;
+		width = preview_width;
+		if( r_shot->width != width || r_shot->height != height )
+			flags |= IMAGE_RESAMPLE;
 		break;
 	case VID_MAPSHOT:
 		V_WriteOverviewScript();		// store overview script too

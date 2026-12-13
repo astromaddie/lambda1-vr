@@ -1007,12 +1007,17 @@ register VBO cvars and get default value
 */
 static void R_CheckVBO( void )
 {
-	const char *def = "0";
+#ifdef L1VR_NATIVE_FRAME
+	// Batch world geometry and sample its lightmap in the same pass.
+	const char *vbo_default = "1";
+#else
+	const char *vbo_default = "0";
+#endif
 	const char *dlightmode = "0";
 	int flags = CVAR_ARCHIVE;
 
-	r_vbo = Cvar_Get( "r_vbo", def, flags, "draw world using VBO" );
-	r_bump = Cvar_Get( "r_bump", def, CVAR_ARCHIVE, "enable bump-mapping (r_vbo required)" );
+	r_vbo = Cvar_Get( "r_vbo", vbo_default, flags, "draw world using VBO" );
+	r_bump = Cvar_Get( "r_bump", "0", CVAR_ARCHIVE, "enable bump-mapping (r_vbo required)" );
 	r_vbo_dlightmode = Cvar_Get( "r_vbo_dlightmode", dlightmode, CVAR_ARCHIVE, "vbo dlight rendering mode(0-1)" );
 
 	// check if enabled manually

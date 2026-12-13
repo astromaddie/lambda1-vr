@@ -6,9 +6,21 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <sys/prctl.h>					// for prctl( PR_SET_NAME )
+#ifdef L1VR_NATIVE_FRAME
+#include <SDL_video.h>
+void Frame_CreateContext(void);
+void Frame_DestroyContext(void);
+const void *Frame_GraphicsBinding(void);
+#define Frame_GetProcAddress SDL_GL_GetProcAddress
+#define FRAME_GL_EXTENSION XR_KHR_OPENGL_ENABLE_EXTENSION_NAME
+#define FRAME_IMAGE_TYPE XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_KHR
+#else
+#define Frame_GetProcAddress eglGetProcAddress
+#define FRAME_IMAGE_TYPE XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR
 #include <android/log.h>
 #include <android/native_window_jni.h>	// for native window JNI
 #include <android/input.h>
+#endif
 
 #include "argtable3.h"
 #include "VrCommon.h"
@@ -16,9 +28,9 @@
 #include "VrEyeMath.h"
 #include "VrPointerMath.h"
 #include "VrCvars.h"
-#include "VrDiag.h"
 #endif
 
+#ifndef L1VR_NATIVE_FRAME
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -26,6 +38,7 @@
 
 #if !defined( EGL_OPENGL_ES3_BIT_KHR )
 #define EGL_OPENGL_ES3_BIT_KHR		0x0040
+#endif
 #endif
 
 // EXT_texture_border_clamp
@@ -43,6 +56,7 @@
 //#define ENABLE_GL_DEBUG
 #define ENABLE_GL_DEBUG_VERBOSE 1
 
+#ifndef L1VR_NATIVE_FRAME
 #define EGL_SYNC
 
 #if defined EGL_SYNC
@@ -52,6 +66,7 @@ PFNEGLDESTROYSYNCKHRPROC		eglDestroySyncKHR;
 PFNEGLCLIENTWAITSYNCKHRPROC		eglClientWaitSyncKHR;
 PFNEGLSIGNALSYNCKHRPROC			eglSignalSyncKHR;
 PFNEGLGETSYNCATTRIBKHRPROC		eglGetSyncAttribKHR;
+#endif
 #endif
 
 //Let's go to the maximum!
@@ -66,12 +81,14 @@ float SS_MULTIPLIER    = 1.3f;
 
 GLboolean stageSupported = GL_FALSE;
 
+#ifndef L1VR_NATIVE_FRAME
 const char* const requiredExtensionNames_meta[] = {
 		XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,
 		XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME,
 		XR_KHR_ANDROID_THREAD_SETTINGS_EXTENSION_NAME,
 		XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME,
 		XR_FB_COLOR_SPACE_EXTENSION_NAME};
+#endif
 
 #define XR_PICO_CONFIGS_EXT_EXTENSION_NAME "XR_PICO_configs_ext"
 
@@ -125,19 +142,25 @@ typedef XrResult (XRAPI_PTR *PFN_xrSetConfigPICO) (
 		char *                                configData);
 PFN_xrSetConfigPICO    pfnXrSetConfigPICO;
 
+#ifndef L1VR_NATIVE_FRAME
 const char* const requiredExtensionNames_pico[] = {
 		XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,
 		XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME,
 		XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,
 		XR_PICO_CONFIGS_EXT_EXTENSION_NAME};
+#endif
 
 
 #ifdef L1VR_STEAM_FRAME
 // SteamVR on the Frame doesn't have to offer what Quest or Pico do, so only
 // OpenGL ES is a must. The rest gets enabled when the runtime lists it.
 static const char* const wantedExtensionNames_frame[] = {
+#ifdef L1VR_NATIVE_FRAME
+        FRAME_GL_EXTENSION,
+#else
 		XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME,
 		XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME,
+#endif
 		XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME,
 		XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME,
 		XR_VALVE_FRAME_CONTROLLER_INTERACTION_EXTENSION_NAME};
@@ -216,10 +239,12 @@ static const char* TBXR_SessionStateName(XrSessionState state)
 #define PERF_SETTINGS_AVAILABLE() true
 #endif
 
+#ifndef L1VR_NATIVE_FRAME
 const uint32_t numRequiredExtensions_meta =
         sizeof(requiredExtensionNames_meta) / sizeof(requiredExtensionNames_meta[0]);
 const uint32_t numRequiredExtensions_pico =
         sizeof(requiredExtensionNames_pico) / sizeof(requiredExtensionNames_pico[0]);
+#endif
 
 
 /*
@@ -263,6 +288,7 @@ typedef struct
 
 OpenGLExtensions_t glExtensions;
 
+#ifndef L1VR_NATIVE_FRAME
 static void EglInitExtensions()
 {
 #if defined EGL_SYNC
@@ -306,6 +332,7 @@ static const char * EglErrorString( const EGLint error )
 		default:						return "unknown";
 	}
 }
+#endif
 
 static const char * GlFrameBufferStatusString( GLenum status )
 {
@@ -329,6 +356,7 @@ ovrEgl
 ================================================================================
 */
 
+#ifndef L1VR_NATIVE_FRAME
 static void ovrEgl_Clear( ovrEgl * egl )
 {
 	egl->MajorVersion = 0;
@@ -487,6 +515,7 @@ static void ovrEgl_DestroyContext( ovrEgl * egl )
 		egl->Display = 0;
 	}
 }
+#endif
 
 /*
 ================================================================================
@@ -530,17 +559,17 @@ static TBXR_DriverGL driverGL;
 
 static void TBXR_LoadDriverGL()
 {
-	driverGL.GenRenderbuffers = (void*)eglGetProcAddress("glGenRenderbuffers");
-	driverGL.BindRenderbuffer = (void*)eglGetProcAddress("glBindRenderbuffer");
-	driverGL.RenderbufferStorage = (void*)eglGetProcAddress("glRenderbufferStorage");
-	driverGL.GenFramebuffers = (void*)eglGetProcAddress("glGenFramebuffers");
-	driverGL.BindFramebuffer = (void*)eglGetProcAddress("glBindFramebuffer");
-	driverGL.ClearColor = (void*)eglGetProcAddress("glClearColor");
-	driverGL.Clear = (void*)eglGetProcAddress("glClear");
-	driverGL.Flush = (void*)eglGetProcAddress("glFlush");
-	driverGL.FramebufferTexture2D = (void*)eglGetProcAddress("glFramebufferTexture2D");
-	driverGL.FramebufferRenderbuffer = (void*)eglGetProcAddress("glFramebufferRenderbuffer");
-	driverGL.CheckFramebufferStatus = (void*)eglGetProcAddress("glCheckFramebufferStatus");
+	driverGL.GenRenderbuffers = (void*)Frame_GetProcAddress("glGenRenderbuffers");
+	driverGL.BindRenderbuffer = (void*)Frame_GetProcAddress("glBindRenderbuffer");
+	driverGL.RenderbufferStorage = (void*)Frame_GetProcAddress("glRenderbufferStorage");
+	driverGL.GenFramebuffers = (void*)Frame_GetProcAddress("glGenFramebuffers");
+	driverGL.BindFramebuffer = (void*)Frame_GetProcAddress("glBindFramebuffer");
+	driverGL.ClearColor = (void*)Frame_GetProcAddress("glClearColor");
+	driverGL.Clear = (void*)Frame_GetProcAddress("glClear");
+	driverGL.Flush = (void*)Frame_GetProcAddress("glFlush");
+	driverGL.FramebufferTexture2D = (void*)Frame_GetProcAddress("glFramebufferTexture2D");
+	driverGL.FramebufferRenderbuffer = (void*)Frame_GetProcAddress("glFramebufferRenderbuffer");
+	driverGL.CheckFramebufferStatus = (void*)Frame_GetProcAddress("glCheckFramebufferStatus");
 }
 #endif
 
@@ -556,10 +585,10 @@ static bool ovrFramebuffer_Create(
         const int height,
         const int multisamples) {
     PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC glRenderbufferStorageMultisampleEXT =
-            (PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC)eglGetProcAddress(
+            (PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC)Frame_GetProcAddress(
                     "glRenderbufferStorageMultisampleEXT");
     PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC glFramebufferTexture2DMultisampleEXT =
-            (PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC)eglGetProcAddress(
+            (PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC)Frame_GetProcAddress(
                     "glFramebufferTexture2DMultisampleEXT");
 
     frameBuffer->Width = width;
@@ -590,12 +619,12 @@ static bool ovrFramebuffer_Create(
     OXR(xrEnumerateSwapchainImages(
             frameBuffer->ColorSwapChain.Handle, 0, &frameBuffer->TextureSwapChainLength, NULL));
     // Allocate the swapchain images array.
-    frameBuffer->ColorSwapChainImage = (XrSwapchainImageOpenGLESKHR*)malloc(
-            frameBuffer->TextureSwapChainLength * sizeof(XrSwapchainImageOpenGLESKHR));
+    frameBuffer->ColorSwapChainImage = (FrameSwapchainImage*)malloc(
+            frameBuffer->TextureSwapChainLength * sizeof(FrameSwapchainImage));
 
     // Populate the swapchain image array.
     for (uint32_t i = 0; i < frameBuffer->TextureSwapChainLength; i++) {
-        frameBuffer->ColorSwapChainImage[i].type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR;
+        frameBuffer->ColorSwapChainImage[i].type = FRAME_IMAGE_TYPE;
         frameBuffer->ColorSwapChainImage[i].next = NULL;
     }
     OXR(xrEnumerateSwapchainImages(
@@ -613,6 +642,7 @@ static bool ovrFramebuffer_Create(
         // Create the color buffer texture.
         const GLuint colorTexture = frameBuffer->ColorSwapChainImage[i].image;
 
+#ifndef L1VR_NATIVE_FRAME
 		GLfloat borderColor[] = {0.0f, 0.0f, 0.0f, 0.0f};
         GLenum colorTextureTarget = GL_TEXTURE_2D;
 		GL(glTexParameterfv(colorTextureTarget, GL_TEXTURE_BORDER_COLOR, borderColor));
@@ -622,6 +652,7 @@ static bool ovrFramebuffer_Create(
         GL(glTexParameteri(colorTextureTarget, GL_TEXTURE_MIN_FILTER, GL_LINEAR));
         GL(glTexParameteri(colorTextureTarget, GL_TEXTURE_MAG_FILTER, GL_LINEAR));
         GL(glBindTexture(colorTextureTarget, 0));
+#endif
 
 #ifdef L1VR_STEAM_FRAME
         if (multisamples <= 1) {
@@ -734,9 +765,6 @@ void ovrFramebuffer_Resolve(ovrFramebuffer* frameBuffer) {
 }
 
 void ovrFramebuffer_Acquire(ovrFramebuffer* frameBuffer) {
-#ifdef L1VR_STEAM_FRAME
-    const double acquireStart = TBXR_GetTimeInMilliSeconds();
-#endif
     // Acquire the swapchain image
     XrSwapchainImageAcquireInfo acquireInfo = {XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO, NULL};
     OXR(xrAcquireSwapchainImage(
@@ -756,9 +784,6 @@ void ovrFramebuffer_Acquire(ovrFramebuffer* frameBuffer) {
                 i,
                 waitInfo.timeout * (1E-9));
     }
-#ifdef L1VR_STEAM_FRAME
-    VrDiag_NoteTiming(VRDIAG_TIME_ACQUIRE, TBXR_GetTimeInMilliSeconds() - acquireStart);
-#endif
 }
 
 void ovrFramebuffer_Release(ovrFramebuffer* frameBuffer) {
@@ -1087,7 +1112,9 @@ void ovrApp_Clear(ovrApp* app) {
 	app->LayerCount = 0;
 	app->MainThreadTid = 0;
 	app->RenderThreadTid = 0;
+#ifndef L1VR_NATIVE_FRAME
 	ovrEgl_Clear( &app->Egl );
+#endif
 	ovrRenderer_Clear(&app->Renderer);
 }
 
@@ -1128,6 +1155,7 @@ void ovrApp_HandleSessionStateChanges(ovrApp* app, XrSessionState state) {
 			OXR(pfnPerfSettingsSetPerformanceLevelEXT(
 					app->Session, XR_PERF_SETTINGS_DOMAIN_GPU_EXT, gpuPerfLevel));
 
+#ifndef L1VR_NATIVE_FRAME
             if (strstr(gAppState.OpenXRHMD, "meta") != NULL)
             {
                 PFN_xrSetAndroidApplicationThreadKHR pfnSetAndroidApplicationThreadKHR = NULL;
@@ -1141,6 +1169,7 @@ void ovrApp_HandleSessionStateChanges(ovrApp* app, XrSessionState state) {
                 OXR(pfnSetAndroidApplicationThreadKHR(
                         app->Session, XR_ANDROID_THREAD_TYPE_RENDERER_MAIN_KHR, app->RenderThreadTid));
             }
+#endif
 		}
 	} else if (state == XR_SESSION_STATE_STOPPING) {
 		assert(app->SessionActive);
@@ -1258,6 +1287,7 @@ GLboolean ovrApp_HandleXrEvents(ovrApp* app) {
 	return recenter;
 }
 
+#ifndef L1VR_NATIVE_FRAME
 void ovrAppThread_Create( ovrAppThread * appThread, JNIEnv * env, jobject activityObject, jclass activityClass )
 {
 	(*env)->GetJavaVM( env, &appThread->JavaVm );
@@ -1426,8 +1456,11 @@ static bool surfaceMessageQueue_GetNextMessage(surfaceMessageQueue * messageQueu
 }
 
 ovrAppThread * gAppThread = NULL;
+#endif
 ovrApp gAppState;
+#ifndef L1VR_NATIVE_FRAME
 ovrJava java;
+#endif
 bool destroyed = false;
 
 void TBXR_GetScreenRes(int *width, int *height)
@@ -1441,6 +1474,7 @@ XrInstance TBXR_GetXrInstance() {
 }
 
 static void TBXR_ProcessMessageQueue() {
+#ifndef L1VR_NATIVE_FRAME
 	for ( ; ; )
 	{
 		surfaceMessage message;
@@ -1486,6 +1520,7 @@ static void TBXR_ProcessMessageQueue() {
 			case MESSAGE_ON_SURFACE_DESTROYED:	{ gAppState.NativeWindow = NULL; break; }
 		}
 	}
+#endif
 }
 
 void ovrTrackedController_Clear(ovrTrackedController* controller) {
@@ -1670,6 +1705,7 @@ void TBXR_EnterVR( ) {
 	}
 
 	// Create the OpenXR Session.
+#ifndef L1VR_NATIVE_FRAME
 	XrGraphicsBindingOpenGLESAndroidKHR graphicsBindingAndroidGLES = {};
 	graphicsBindingAndroidGLES.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR;
 	graphicsBindingAndroidGLES.next = NULL;
@@ -1680,11 +1716,16 @@ void TBXR_EnterVR( ) {
 	graphicsBindingAndroidGLES.config = eglGetCurrentSurface(EGL_DRAW);
 #endif
 	graphicsBindingAndroidGLES.context = eglGetCurrentContext();
+#endif
 
 	XrSessionCreateInfo sessionCreateInfo = {};
 	memset(&sessionCreateInfo, 0, sizeof(sessionCreateInfo));
 	sessionCreateInfo.type = XR_TYPE_SESSION_CREATE_INFO;
+#ifdef L1VR_NATIVE_FRAME
+    sessionCreateInfo.next = Frame_GraphicsBinding();
+#else
 	sessionCreateInfo.next = &graphicsBindingAndroidGLES;
+#endif
 	sessionCreateInfo.createFlags = 0;
 	sessionCreateInfo.systemId = gAppState.SystemId;
 
@@ -1704,6 +1745,10 @@ void TBXR_EnterVR( ) {
 }
 
 void TBXR_LeaveVR( ) {
+#ifdef L1VR_NATIVE_FRAME
+    // Swapchains are children of the session.
+    ovrRenderer_Destroy(&gAppState.Renderer);
+#endif
 	if (gAppState.Session) {
 		OXR(xrDestroySpace(gAppState.HeadSpace));
 		// StageSpace is optional.
@@ -1716,9 +1761,15 @@ void TBXR_LeaveVR( ) {
 		gAppState.Session = NULL;
 	}
 
+#ifdef L1VR_NATIVE_FRAME
+    if (gAppState.Instance) xrDestroyInstance(gAppState.Instance);
+    gAppState.Instance = XR_NULL_HANDLE;
+    Frame_DestroyContext();
+#else
 	ovrRenderer_Destroy( &gAppState.Renderer );
 	ovrEgl_DestroyContext( &gAppState.Egl );
 	(*java.Vm)->DetachCurrentThread( java.Vm );
+#endif
 }
 
 void TBXR_InitRenderer(  ) {
@@ -1877,10 +1928,14 @@ void VR_DestroyRenderer(  )
 void TBXR_InitialiseOpenXR()
 {
 	ovrApp_Clear(&gAppState);
+#ifdef L1VR_NATIVE_FRAME
+    Frame_CreateContext();
+#else
 	gAppState.Java = java;
 
 	ovrEgl_CreateContext(&gAppState.Egl, NULL);
 	EglInitExtensions();
+#endif
 
     //First, find out which HMD we are using
 #ifdef L1VR_STEAM_FRAME
@@ -1889,6 +1944,7 @@ void TBXR_InitialiseOpenXR()
     gAppState.OpenXRHMD = (char*)getenv("OPENXR_HMD");
 #endif
 
+#ifndef L1VR_NATIVE_FRAME
 	PFN_xrInitializeLoaderKHR xrInitializeLoaderKHR;
 	xrGetInstanceProcAddr(
 			XR_NULL_HANDLE, "xrInitializeLoaderKHR", (PFN_xrVoidFunction*)&xrInitializeLoaderKHR);
@@ -1901,13 +1957,20 @@ void TBXR_InitialiseOpenXR()
 		loaderInitializeInfoAndroid.applicationContext = java.ActivityObject;
 		xrInitializeLoaderKHR((XrLoaderInitInfoBaseHeaderKHR*)&loaderInitializeInfoAndroid);
 	}
+#endif
 
 	// Create the OpenXR instance.
 	XrApplicationInfo appInfo;
 	memset(&appInfo, 0, sizeof(appInfo));
+#ifdef L1VR_NATIVE_FRAME
+    strcpy(appInfo.applicationName, "Lambda1VR");
+    appInfo.applicationVersion = 1;
+    strcpy(appInfo.engineName, "Xash3D");
+#else
 	strcpy(appInfo.applicationName, "QuakeQuest");
 	appInfo.applicationVersion = 0;
 	strcpy(appInfo.engineName, "QuakeQuest");
+#endif
 	appInfo.engineVersion = 0;
 	appInfo.apiVersion = XR_CURRENT_API_VERSION;
 
@@ -1915,11 +1978,13 @@ void TBXR_InitialiseOpenXR()
 	memset(&instanceCreateInfo, 0, sizeof(instanceCreateInfo));
 	instanceCreateInfo.type = XR_TYPE_INSTANCE_CREATE_INFO;
 
+#ifndef L1VR_NATIVE_FRAME
     XrInstanceCreateInfoAndroidKHR instanceCreateInfoAndroid = {XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
 	instanceCreateInfoAndroid.applicationVM = java.Vm;
 	instanceCreateInfoAndroid.applicationActivity = java.ActivityObject;
 
 	instanceCreateInfo.next = (XrBaseInStructure*)&instanceCreateInfoAndroid;
+#endif
 
 	instanceCreateInfo.createFlags = 0;
 	instanceCreateInfo.applicationInfo = appInfo;
@@ -1928,6 +1993,13 @@ void TBXR_InitialiseOpenXR()
 
 #ifdef L1VR_STEAM_FRAME
     TBXR_EnableAvailableExtensions();
+#ifdef L1VR_NATIVE_FRAME
+    if (!TBXR_ExtensionEnabled(FRAME_GL_EXTENSION))
+    {
+        ALOGE("OpenXR runtime lacks OpenGL support");
+        exit(1);
+    }
+#else
     if (!TBXR_ExtensionEnabled(XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME))
     {
         ALOGE("[openxr] the runtime has no OpenGL ES support, can't go on");
@@ -1938,6 +2010,7 @@ void TBXR_InitialiseOpenXR()
         //That struct only belongs in the chain when the extension is on
         instanceCreateInfo.next = NULL;
     }
+#endif
     instanceCreateInfo.enabledExtensionCount = numEnabledExtensions_frame;
     instanceCreateInfo.enabledExtensionNames = enabledExtensionNames_frame;
 #else
@@ -1991,6 +2064,17 @@ void TBXR_InitialiseOpenXR()
 	}
 
 	// Get the graphics requirements.
+#ifdef L1VR_NATIVE_FRAME
+    PFN_xrGetOpenGLGraphicsRequirementsKHR requirements = NULL;
+    XrGraphicsRequirementsOpenGLKHR graphicsRequirements = { XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_KHR };
+    if (XR_FAILED(xrGetInstanceProcAddr(gAppState.Instance, "xrGetOpenGLGraphicsRequirementsKHR",
+                      (PFN_xrVoidFunction *)&requirements)) || !requirements ||
+        XR_FAILED(requirements(gAppState.Instance, gAppState.SystemId, &graphicsRequirements)))
+    {
+        ALOGE("OpenXR graphics requirements unavailable");
+        exit(1);
+    }
+#else
 	PFN_xrGetOpenGLESGraphicsRequirementsKHR pfnGetOpenGLESGraphicsRequirementsKHR = NULL;
 	OXR(xrGetInstanceProcAddr(
 			gAppState.Instance,
@@ -2001,6 +2085,7 @@ void TBXR_InitialiseOpenXR()
 	graphicsRequirements.type = XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR;
 	OXR(pfnGetOpenGLESGraphicsRequirementsKHR(gAppState.Instance, gAppState.SystemId,
 											  &graphicsRequirements));
+#endif
 #ifdef L1VR_STEAM_FRAME
 	{
 		XrSystemProperties systemProperties = {};
@@ -2008,7 +2093,7 @@ void TBXR_InitialiseOpenXR()
 		OXR(xrGetSystemProperties(gAppState.Instance, gAppState.SystemId, &systemProperties));
 		tbxrMaxSwapchain[0] = systemProperties.graphicsProperties.maxSwapchainImageWidth;
 		tbxrMaxSwapchain[1] = systemProperties.graphicsProperties.maxSwapchainImageHeight;
-		ALOGI("[openxr] system: %s, OpenGL ES %d.%d to %d.%d wanted by the runtime",
+		ALOGI("[openxr] system: %s, GL %d.%d to %d.%d wanted by the runtime",
 			  systemProperties.systemName,
 			  XR_VERSION_MAJOR(graphicsRequirements.minApiVersionSupported),
 			  XR_VERSION_MINOR(graphicsRequirements.minApiVersionSupported),
@@ -2215,10 +2300,6 @@ static void TBXR_GetHMDOrientation() {
 #ifdef L1VR_STEAM_FRAME
 	//Keep the last good pose, an untracked one has no usable rotation
 	const XrSpaceLocationFlags poseValid = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
-	if (VrDiag_SyntheticHead(&loc.pose))
-	{
-		loc.locationFlags |= poseValid;
-	}
 	if ((loc.locationFlags & poseValid) != poseValid)
 	{
 		return;
@@ -2301,13 +2382,7 @@ void TBXR_FrameSetup()
 	gAppState.FrameState.type = XR_TYPE_FRAME_STATE;
 
 	ALOGV("xrWaitFrame");
-#ifdef L1VR_STEAM_FRAME
-	const double waitStart = TBXR_GetTimeInMilliSeconds();
-#endif
 	OXR(xrWaitFrame(gAppState.Session, NULL, &gAppState.FrameState));
-#ifdef L1VR_STEAM_FRAME
-	VrDiag_NoteTiming(VRDIAG_TIME_WAIT_FRAME, TBXR_GetTimeInMilliSeconds() - waitStart);
-#endif
 
 	// Get the HMD pose, predicted for the middle of the time period during which
 	// the new eye images will be displayed. The number of frames predicted ahead
@@ -2375,11 +2450,16 @@ void TBXR_finishEyeBuffer(int eye )
 
 	ovrFramebuffer *frameBuffer = &(renderer->FrameBuffer[eye]);
 
+#ifdef L1VR_NATIVE_FRAME
+    // The scene and menu are opaque. Let OpenXR ignore alpha and avoid
+    // a masked full-screen clear on each eye.
+#else
 	// Clear the alpha channel, other way OpenXR would not transfer the framebuffer fully
 	glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
 	glClearColor(0.0, 0.0, 0.0, 1.0);
 	glClear(GL_COLOR_BUFFER_BIT);
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+#endif
 
 	//Clear edge to prevent smearing
 	ovrFramebuffer_Resolve(frameBuffer);
@@ -2473,9 +2553,6 @@ void TBXR_updateProjections()
 	const XrViewStateFlags required = XR_VIEW_STATE_POSITION_VALID_BIT |
 									  XR_VIEW_STATE_ORIENTATION_VALID_BIT;
 	if ((viewState.viewStateFlags & required) != required) {
-#ifdef L1VR_STEAM_FRAME
-		if (!VrDiag_SyntheticViews(located))
-#endif
 		return;
 	}
 
@@ -2495,7 +2572,7 @@ void TBXR_updateProjections()
 //isn't showing), and then there's nothing to draw and nothing to simulate
 bool TBXR_ShouldRender()
 {
-	return gAppState.FrameState.shouldRender != XR_FALSE || VrDiag_ForceRender();
+	return gAppState.FrameState.shouldRender != XR_FALSE;
 }
 #endif
 
@@ -2587,7 +2664,7 @@ bool TBXR_ScreenPointer(float* u, float* v)
 static struct {
 	XrSwapchain handle;
 	uint32_t count;
-	XrSwapchainImageOpenGLESKHR* images;
+	FrameSwapchainImage* images;
 	GLuint* framebuffers;
 	bool failed;
 } pointerChain;
@@ -2615,9 +2692,9 @@ static bool TBXR_PaintPointerTexture()
 			return false;
 		}
 		xrEnumerateSwapchainImages(pointerChain.handle, 0, &pointerChain.count, NULL);
-		pointerChain.images = (XrSwapchainImageOpenGLESKHR*)calloc(pointerChain.count, sizeof(XrSwapchainImageOpenGLESKHR));
+		pointerChain.images = (FrameSwapchainImage*)calloc(pointerChain.count, sizeof(FrameSwapchainImage));
 		for (uint32_t i = 0; i < pointerChain.count; i++)
-			pointerChain.images[i].type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR;
+			pointerChain.images[i].type = FRAME_IMAGE_TYPE;
 		xrEnumerateSwapchainImages(pointerChain.handle, pointerChain.count, &pointerChain.count,
 								   (XrSwapchainImageBaseHeader*)pointerChain.images);
 		pointerChain.framebuffers = (GLuint*)calloc(pointerChain.count, sizeof(GLuint));
@@ -2698,42 +2775,6 @@ static void TBXR_AddPointerLayers()
 			  pointer.onPanel ? "on the panel" : "off the panel", pointer.u, pointer.v);
 	}
 }
-
-// Dev: the layers the menu laser adds, as the compositor gets them (quad layers after the screen, in this
-// order), for the dump's offline composite. Same maths as TBXR_AddPointerLayers.
-void TBXR_DescribePointerLayers(FILE* file)
-{
-	tbxrPointer_t pointer;
-	TBXR_ComputePointer(&pointer);
-	fprintf(file, "layer_order screen beam dot\n");
-	fprintf(file, "layer_screen_pose %.4f %.4f %.4f quat %.5f %.5f %.5f %.5f size %.2f %.2f\n", pointer.quad[0], pointer.quad[1],
-			pointer.quad[2], pointer.quad[3], pointer.quad[4], pointer.quad[5], pointer.quad[6], SCREEN_QUAD_WIDTH, SCREEN_QUAD_HEIGHT);
-	if (!pointer.visible)
-	{
-		fprintf(file, "layer_pointer none\n");
-		return;
-	}
-	const float head[3] = {gAppState.xfStageFromHead.position.x, gAppState.xfStageFromHead.position.y,
-						   gAppState.xfStageFromHead.position.z};
-	const ovrTrackedController* hand = (vr_control_scheme != NULL && vr_control_scheme->integer >= 10) ? &leftRemoteTracking_new : &rightRemoteTracking_new;
-	fprintf(file, "hand_aim_pose %.4f %.4f %.4f quat %.5f %.5f %.5f %.5f\n", hand->Pose.position.x, hand->Pose.position.y,
-			hand->Pose.position.z, hand->Pose.orientation.x, hand->Pose.orientation.y, hand->Pose.orientation.z, hand->Pose.orientation.w);
-	fprintf(file, "beam_origin %.4f %.4f %.4f\nbeam_end %.4f %.4f %.4f\n", pointer.origin[0], pointer.origin[1], pointer.origin[2],
-			pointer.end[0], pointer.end[1], pointer.end[2]);
-	float beamPose[7];
-	const float length = VrPointer_BeamPose(pointer.origin, pointer.end, head, beamPose);
-	fprintf(file, "layer_beam_pose %.4f %.4f %.4f quat %.5f %.5f %.5f %.5f size 0.006 %.4f\n", beamPose[0], beamPose[1], beamPose[2],
-			beamPose[3], beamPose[4], beamPose[5], beamPose[6], length);
-	if (pointer.onPanel)
-	{
-		float dotPose[7];
-		VrPointer_DotPose(pointer.end, pointer.quad, 0.01f, dotPose);
-		fprintf(file, "layer_dot_pose %.4f %.4f %.4f quat %.5f %.5f %.5f %.5f size 0.05 0.05\n", dotPose[0], dotPose[1], dotPose[2],
-				dotPose[3], dotPose[4], dotPose[5], dotPose[6]);
-	}
-	else
-		fprintf(file, "layer_dot none (off the panel)\n");
-}
 #endif
 
 void TBXR_submitFrame()
@@ -2754,7 +2795,9 @@ void TBXR_submitFrame()
 	if (!VR_UseScreenLayer()) {
 		XrCompositionLayerProjection projection_layer = {};
 		projection_layer.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION;
+#ifndef L1VR_NATIVE_FRAME
 		projection_layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+#endif
 		projection_layer.layerFlags |= XR_COMPOSITION_LAYER_CORRECT_CHROMATIC_ABERRATION_BIT;
 		projection_layer.space = gAppState.CurrentSpace;
 		projection_layer.viewCount = ovrMaxNumEyes;
@@ -2812,7 +2855,9 @@ void TBXR_submitFrame()
 		int height = gAppState.Renderer.FrameBuffer[0].ColorSwapChain.Height;
 		quad_layer.type = XR_TYPE_COMPOSITION_LAYER_QUAD;
 		quad_layer.next = NULL;
+#ifndef L1VR_NATIVE_FRAME
 		quad_layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+#endif
 		quad_layer.space = gAppState.CurrentSpace;
 		quad_layer.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
 		memset(&quad_layer.subImage, 0, sizeof(XrSwapchainSubImage));

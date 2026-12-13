@@ -2326,8 +2326,17 @@ void Host_ClientFrame( )
 	// update the screen
 	SCR_UpdateScreen ();
 
+#ifdef L1VR_NATIVE_FRAME
+    // OpenXR can submit a single quad for both eyes. Finish the client tick
+    // after the last image, even when there wasn't a second draw.
+}
+
+void CL_FinishVRFrame(void)
+{
+#else
 #ifdef VR
 	if (eye == VR_EYE_RIGHT || eye == VR_EYE_RIGHT_MONO)
+#endif
 #endif
 	{
 		if( cls.initialized )

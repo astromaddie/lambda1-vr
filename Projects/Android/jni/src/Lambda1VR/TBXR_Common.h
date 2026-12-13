@@ -2,6 +2,12 @@
 #define tbxr_common_h
 
 //OpenXR
+#ifdef L1VR_NATIVE_FRAME
+#define XR_USE_GRAPHICS_API_OPENGL 1
+#include <stdio.h>
+#include <GLES3/gl3.h>
+#include <GLES3/gl3ext.h>
+#else
 #define XR_USE_GRAPHICS_API_OPENGL_ES 1
 #define XR_USE_PLATFORM_ANDROID 1
 #include <EGL/egl.h>
@@ -9,12 +15,15 @@
 #include <GLES3/gl3.h>
 #include <GLES3/gl3ext.h>
 #include <jni.h>
+#endif
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 #include <openxr_helpers.h>
 
+#ifndef L1VR_NATIVE_FRAME
 #include <android/native_window_jni.h>
 #include <android/log.h>
+#endif
 
 #include <stdbool.h>
 #include <pthread.h>
@@ -25,17 +34,34 @@
 
 #define LOG_TAG "TBXR"
 
+#ifdef L1VR_NATIVE_FRAME
+#ifndef DEG2RAD
+#define DEG2RAD(a) ((a) * ((float) M_PI / 180.0f))
+#endif
+#ifndef RAD2DEG
+#define RAD2DEG(a) ((a) * (180.0f / (float) M_PI))
+#endif
+#else
 #define DEG2RAD(a) ((a) * ((float) M_PI / 180.0f))
 #define RAD2DEG(a) ((a) * (180.0f / (float) M_PI))
+#endif
 
+#ifdef L1VR_NATIVE_FRAME
+#define ALOGE(...) do { fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } while (0)
+#define ALOGI ALOGE
+#define ALOGV(...) ((void)0)
+typedef XrSwapchainImageOpenGLKHR FrameSwapchainImage;
+#else
 #define ALOGE(...) __android_log_print( ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__ )
 
+typedef XrSwapchainImageOpenGLESKHR FrameSwapchainImage;
 #define ALOGI(...) __android_log_print( ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__ )
 
 #if DEBUG
 #define ALOGV(...) __android_log_print( ANDROID_LOG_VERBOSE, LOG_TAG, __VA_ARGS__ )
 #else
 #define ALOGV(...)
+#endif
 #endif
 
 #ifdef L1VR_STEAM_FRAME
@@ -114,7 +140,7 @@ typedef struct {
     uint32_t TextureSwapChainLength;
     uint32_t TextureSwapChainIndex;
     ovrSwapChain ColorSwapChain;
-    XrSwapchainImageOpenGLESKHR* ColorSwapChainImage;
+    FrameSwapchainImage* ColorSwapChainImage;
     GLuint* DepthBuffers;
     GLuint* FrameBuffers;
 } ovrFramebuffer;
@@ -174,6 +200,7 @@ typedef struct
     pthread_cond_t		ProcessedCondition;
 } surfaceMessageQueue;
 
+#ifndef L1VR_NATIVE_FRAME
 typedef struct
 {
     JavaVM *		JavaVm;
@@ -183,6 +210,7 @@ typedef struct
     surfaceMessageQueue	MessageQueue;
     ANativeWindow * NativeWindow;
 } ovrAppThread;
+#endif
 
 
 typedef union {
@@ -216,6 +244,7 @@ OXR_CheckErrors(XrInstance instance, XrResult result, const char* function, bool
 #define OXR(func) func;
 #endif
 
+#ifndef L1VR_NATIVE_FRAME
 typedef struct {
     EGLint MajorVersion;
     EGLint MinorVersion;
@@ -232,12 +261,15 @@ typedef struct ovrJava_ {
     JNIEnv* Env; //< Thread specific environment
     jobject ActivityObject; //< Java activity object
 } ovrJava;
+#endif
 
 typedef struct
 {
+#ifndef L1VR_NATIVE_FRAME
     ovrJava				Java;
     ovrEgl              Egl;
     ANativeWindow* NativeWindow;
+#endif
     bool				Resumed;
     bool				Focused;
     bool				Visible;
@@ -292,17 +324,23 @@ enum
     MESSAGE_ON_SURFACE_DESTROYED
 };
 
+#ifndef L1VR_NATIVE_FRAME
 extern ovrAppThread * gAppThread;
+#endif
 extern ovrApp gAppState;
+#ifndef L1VR_NATIVE_FRAME
 extern ovrJava java;
+#endif
 
 
 void ovrTrackedController_Clear(ovrTrackedController* controller);
 
+#ifndef L1VR_NATIVE_FRAME
 void * AppThreadFunction(void * parm );
 
 void ovrAppThread_Create( ovrAppThread * appThread, JNIEnv * env, jobject activityObject, jclass activityClass );
 void ovrAppThread_Destroy( ovrAppThread * appThread, JNIEnv * env );
+#endif
 
 
 void QuatToYawPitchRoll(XrQuaternionf q, vec3_t rotation, vec3_t out);
@@ -372,9 +410,6 @@ void TBXR_RecenterToHead(bool resetHeight);
 // The menu laser: where the weapon hand's aim ray meets the flat screen, 0..1 across and down. False
 // when the screen isn't showing or the hand isn't tracked (the ray can also miss the panel's edge).
 bool TBXR_ScreenPointer(float* u, float* v);
-
-// Dev: the pointer layers' poses, one line each, for the dump
-void TBXR_DescribePointerLayers(FILE* file);
 
 // The eye image size from the recommended one times a scale, held to the limits. Before the swapchains are made.
 float TBXR_SetEyeScale(float scale);

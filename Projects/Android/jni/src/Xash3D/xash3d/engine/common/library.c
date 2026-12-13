@@ -158,7 +158,19 @@ void *Com_LoadLibrary( const char *dllname, int build_ordinals_table )
 	dll_user_t *hInst = NULL;
 	void *pHandle = NULL;
 
-	// platforms where gameinfo mechanism is impossible
+#ifdef L1VR_NATIVE_FRAME
+    // Use the bundled ARM64 modules. The Steam installation has desktop binaries.
+    if (!strcmp(dllname, "menu") || !strcmp(dllname, "client") || !strcmp(dllname, "server"))
+    {
+        char module[32];
+        Q_snprintf(module, sizeof(module), "lib%s.so", dllname);
+        pHandle = dlopen(module, RTLD_NOW | RTLD_LOCAL);
+        if (!pHandle) Com_PushLibraryError(dlerror());
+        return pHandle;
+    }
+    return NULL;
+#endif
+    // platforms where gameinfo mechanism is impossible
 	// or not implemented
 #if TARGET_OS_IPHONE
 	{

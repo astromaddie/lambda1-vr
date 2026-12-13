@@ -1549,9 +1549,14 @@ int GL_LoadTexture( const char *name, const byte *buf, size_t size, int flags, i
 	Q_strncpy( tex->name, name, sizeof( tex->name ));
 	tex->flags = flags;
 
+#ifdef L1VR_NATIVE_FRAME
+    // The array slot belongs to Xash. OpenXR also allocates names in this GL context.
+    pglGenTextures(1, &tex->texnum);
+#else
 	if( flags & TF_SKYSIDE )
 		tex->texnum = tr.skyboxbasenum++;
 	else tex->texnum = i; // texnum is used for fast acess into r_textures array too
+#endif
 
 	GL_UploadTexture( pic, tex, false, filter );
 	GL_TexFilter( tex, false ); // update texture filter, wrap etc
@@ -1630,7 +1635,11 @@ int GL_LoadTextureInternal( const char *name, rgbdata_t *pic, texFlags_t flags, 
 		tex = &r_textures[i];
 		hash = Com_HashKey( name, TEXTURES_HASH_SIZE );
 		Q_strncpy( tex->name, name, sizeof( tex->name ));
+#ifdef L1VR_NATIVE_FRAME
+        pglGenTextures(1, &tex->texnum);
+#else
 		tex->texnum = i;	// texnum is used for fast acess into r_textures array too
+#endif
 		tex->flags = flags;
 	}
 	else

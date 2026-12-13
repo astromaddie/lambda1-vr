@@ -3286,6 +3286,13 @@ qboolean R_AddSurfToVBO( msurface_t *surf, qboolean buildlightmap )
 		if( !surf->polys )
 			return true;
 
+#ifdef L1VR_NATIVE_FRAME
+		// Only R_RenderBrushPoly queues the additive luma overlay. Check the
+		// current animation frame, including alternate textures on switches.
+		if( R_TextureAnim( cl.worldmodel->textures[texturenum] )->fb_texturenum )
+			return false;
+#endif
+
 		if( vbos.maxlightmap < surf->lightmaptexturenum + 1 )
 			vbos.maxlightmap = surf->lightmaptexturenum + 1;
 		if( vbos.minlightmap > surf->lightmaptexturenum )

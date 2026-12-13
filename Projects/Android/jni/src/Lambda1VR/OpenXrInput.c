@@ -5,7 +5,6 @@
 #ifdef L1VR_STEAM_FRAME
 #include "VrCvars.h"
 #include "VrInputFrame.h"
-#include "VrDiag.h"
 #endif
 
 extern ovrApp gAppState;
@@ -649,14 +648,12 @@ static void TBXR_ReadFrameInputs(frameRaw_t* raw)
 static void TBXR_UpdateFrameLayout()
 {
     TBXR_UpdateInteractionProfile();
-    // (with diag_press the map runs without controllers, to be tested)
-    if (!usingFrameProfile && !VrDiag_Injecting()) {
+    if (!usingFrameProfile) {
         return;
     }
 
     frameRaw_t raw;
     TBXR_ReadFrameInputs(&raw);
-    VrDiag_InjectInputs(&raw);
     VrInputFrame_Apply(&raw);
 }
 #endif
@@ -680,9 +677,6 @@ void TBXR_UpdateControllers( )
         gAppState.TrackedController[i].Active = (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
         gAppState.TrackedController[i].Pose = loc.pose;
         gAppState.TrackedController[i].Velocity = vel;
-#ifdef L1VR_STEAM_FRAME
-        VrDiag_SyntheticHand(i, &gAppState.TrackedController[i]);
-#endif
     }
 
     leftRemoteTracking_new = gAppState.TrackedController[0];

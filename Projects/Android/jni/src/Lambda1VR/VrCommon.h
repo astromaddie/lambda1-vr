@@ -4,7 +4,9 @@
 
 #include <xash3d_types.h>
 
+#ifndef L1VR_NATIVE_FRAME
 #include <android/log.h>
+#endif
 
 #include "TBXR_Common.h"
 
@@ -12,12 +14,14 @@
 #define DEBUG 1
 #endif
 
+#ifndef L1VR_NATIVE_FRAME
 #define ALOGE(...) __android_log_print( ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__ )
 
 #if DEBUG
 #define ALOGV(...) __android_log_print( ANDROID_LOG_VERBOSE, LOG_TAG, __VA_ARGS__ )
 #else
 #define ALOGV(...)
+#endif
 #endif
 
 extern ovrInputStateTrackedRemote leftTrackedRemoteState_old;

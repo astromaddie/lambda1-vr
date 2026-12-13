@@ -1,40 +1,32 @@
-# Lambda1VR on Steam Frame
+# Lambda1VR for Steam Frame
 
-This is my Steam Frame build of [Team Beef's Lambda1VR](https://github.com/Team-Beef-Studios/Lambda1VR), the Xash3D-FWGS and GoldSrc-based Half-Life VR port. It runs in the Frame's Lepton Android container with ARM64, OpenXR and GLES. See the [architecture notes](docs/VR_ARCHITECTURE.md) for the input and rendering details.
+I ported [Team Beef’s Lambda1VR](https://github.com/Team-Beef-Studios/Lambda1VR) to run directly on SteamOS through OpenXR. One native ARM64 install covers Half-Life and both expansions. Each campaign has its own Steam shortcut, settings and saves.
 
-**EXPERIMENTAL.** I made this for personal use. My Frame changes build on Team Beef's existing port, with the original GPLv3 and component notices kept. See the [build and publication notes](docs/PR0_READINESS.md). The [original README](docs/README_PRE_PR0.md) is preserved.
+## Install
 
-**Want to play on Steam Frame?** Download the prebuilt standalone APK from the [v0.1.0 prerelease](https://github.com/astromaddie/lambda1-vr/releases/tag/v0.1.0); no compiler is needed. You still need the full retail Half-Life data from your own copy; Half-Life: Source is not compatible.
+1. Install the original [Half-Life](https://store.steampowered.com/app/70/) on your Frame. Half-Life: Source uses a different engine.
+2. Install any expansions you own in the same Steam library. Exit Steam fully.
+3. Download the [0.2.0 install ZIP](https://github.com/astromaddie/lambda1-vr/releases/tag/v0.2.0), extract it and open a terminal in the extracted folder. Run `bash install-lambda1vr.sh`.
+4. Open Steam and launch a campaign from the library. To add an expansion later, install it in Steam, exit Steam and run the installer again.
 
-The Frame build keeps tracked head and hands, stereo rendering, Steam Frame controller bindings, a laser pointer for menus, snap or smooth turning, and a flat-screen viewing option. I've played it on my Frame and found it smooth, sharp and clean. The in-game laser sight and several upstream assets, including Barney's vest and helmet and the scope sprite, are known gaps.
+| Library entry | Steam game | Opening map |
+| --- | --- | --- |
+| Half-Life VR | Half-Life (70) | `c0a0` |
+| Half-Life: Blue Shift VR | [Blue Shift](https://store.steampowered.com/app/130/) | `ba_tram1` |
+| Half-Life: Opposing Force VR | [Opposing Force](https://store.steampowered.com/app/50/) | `of0a0` |
 
-## Half-Life data
+The installer uses Python 3.11 or newer. It downloads [Team Beef’s 1.7.4 APK](https://github.com/Team-Beef-Studios/Lambda1VR/releases/tag/v1.7.4) and checks its SHA-256 before using its replacement models and sounds. Steam runs the Linux executable. For an offline install, add `--assets /path/to/lambda1vr-v1.7.4.apk`.
 
-You need the full retail Half-Life game data from your own copy. The app can read Half-Life installed through Steam on the Frame, or a `valve/` folder under `/sdcard/Documents/Lambda1VR/valve` (`~/Documents/Lambda1VR/valve` on SteamOS). Half-Life: Source is not compatible. Saves and settings live in the same Documents folder. The bundled `extras.pak` comes unchanged from Team Beef's public source; it doesn't replace the required retail game files.
+The library entries use Steam Linux Runtime 4 ARM64. I use 120 Hz and get 2160 × 2160 per eye at the default eye scale on my Frame. In a six-second stationary sample on each expansion’s first map I recorded 723 frames with no drops or reprojection. That sample covers only the start of each campaign.
 
-## Build and install
+## Upgrades and saves
 
-Build on x86-64 Linux or macOS, or on Windows through WSL2 with an x86-64 Ubuntu distribution. These instructions
-use Bash. On Apple Silicon, install Rosetta for the pinned NDK's x86-64 host tools; Steam Frame is ARM64 and is not
-a host for this Android toolchain.
+The installer puts the program in `~/Games/Lambda1VR`. Settings and saves live in `~/.local/share/Lambda1VR` under `valve`, `bshift` and `gearbox`. The first native launch copies a previous Android Half-Life profile if it finds one. Keep that folder until you’ve checked your saves. Rename an old shortcut if it already uses one of the names above.
 
-Clone the public Frame branch and its submodules:
+Use `--check` to verify the extracted download or `--no-shortcut` to leave Steam alone. In the latter case add the printed scripts to Steam as VR games. The installer backs up changed Steam files beside the originals. Remove the shortcuts and program folder to uninstall. Keep the profile for your saves.
 
-```sh
-mkdir -p ~/src
-cd ~/src
-git clone --recurse-submodules --branch frame-dev https://github.com/astromaddie/lambda1-vr.git
-cd lambda1-vr
-```
+## Source and credits
 
-Use JDK 17 and the Android SDK packages listed in the [Steam Frame guide](docs/STEAM_FRAME_VR.md). Before the first
-build, restore the release assets the repository does not track, then build the Frame variant:
+See the [controls](docs/STEAM_FRAME_VR.md#controls), [native build and measurements](docs/NATIVE_FRAME.md) and [original README](docs/README_PRE_PR0.md). The [0.1 APK](https://github.com/astromaddie/lambda1-vr/releases/tag/v0.1.0) is still available for the older Lepton build.
 
-```sh
-bash tools/steam_frame/fetch_release_assets.sh
-cd Projects/Android
-sh ./gradlew assembleFrame
-```
-
-The APK is `Projects/Android/build/outputs/apk/frame/lambda1vr-frame.apk`. Building creates the APK; it does not
-install or launch it. The guide covers the first upload, later updates, and your Half-Life data.
+I built on Team Beef’s Xash3D port and the Half-Life SDK forks pinned in this repo. See [GPLv3](LICENSE), the component notices and [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK). You supply the commercial game files.
