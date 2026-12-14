@@ -395,7 +395,7 @@ void TBXR_ProcessHaptics();
 void TBXR_FrameSetup();
 void TBXR_updateProjections();
 void TBXR_UpdateControllers( );
-void TBXR_prepareEyeBuffer(int eye );
+bool TBXR_prepareEyeBuffer(int eye );
 void TBXR_finishEyeBuffer(int eye );
 void TBXR_submitFrame();
 

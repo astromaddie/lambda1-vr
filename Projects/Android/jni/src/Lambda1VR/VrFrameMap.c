@@ -13,6 +13,41 @@ bool VrFrameMap_MoveStick(float *x, float *y)
 	return radius > 0.2f; // same dead zone as nonLinearFilter
 }
 
+float VrFrameMap_Turn(frameTurn_t *turn, int64_t displayTime, float x, bool smooth, float speed, float angle)
+{
+	if (displayTime <= 0 || !isfinite(x)) {
+		*turn = (frameTurn_t){0};
+		return 0;
+	}
+	if (displayTime == turn->lastTime)
+		return 0;
+
+	const int64_t elapsed = displayTime - turn->lastTime;
+	const bool continuous = turn->lastTime > 0 && elapsed > 0 && elapsed <= 100000000LL;
+	turn->lastTime = displayTime;
+
+	if (smooth) {
+		// A hitch longer than 100 ms starts a new interval. Never catch up a load or pause.
+		if (!continuous || fabsf(x) <= 0.2f)
+			return 0;
+		const float travel = (fminf(fabsf(x), 1.0f) - 0.2f) / 0.8f;
+		speed = isfinite(speed) ? fminf(fmaxf(speed, 30.0f), 360.0f) : 120.0f;
+		return -copysignf(travel, x) * speed * (elapsed * 1e-9f);
+	}
+
+	// Keep Lambda1VR's four-sample snap filter and release thresholds.
+	for (int i = 3; i > 0; --i)
+		turn->samples[i] = turn->samples[i - 1];
+	turn->samples[0] = x;
+	const float average = (turn->samples[0] + turn->samples[1] + turn->samples[2] + turn->samples[3]) * 0.25f;
+	if (average * turn->snapDirection < 0.1f)
+		turn->snapDirection = 0;
+	if (turn->snapDirection || fabsf(average) <= 0.7f || !isfinite(angle))
+		return 0;
+	turn->snapDirection = average > 0 ? 1 : -1;
+	return -turn->snapDirection * angle;
+}
+
 // The map. One physical input does one thing in a context: the rows of an input must not overlap
 // (the host test checks that, and that every action can be reached). The same action on two
 // inputs is an alias.

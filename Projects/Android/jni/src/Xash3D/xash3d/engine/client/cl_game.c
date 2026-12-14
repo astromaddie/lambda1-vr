@@ -703,6 +703,10 @@ void CL_DrawVignette( void )
         return;
     }
 
+#ifdef L1VR_NATIVE_FRAME
+    extern float VR_FrameVignette(void);
+    const float currentVLevel = VR_FrameVignette();
+#else
     static float currentVLevel = 0.0f;
 
     if (player_moving)
@@ -714,6 +718,7 @@ void CL_DrawVignette( void )
             currentVLevel -= vr_comfort_mask->value * 0.05;
     }
 
+#endif
     if (currentVLevel > 0.0f &&
             currentVLevel < 1.0f)
     {
@@ -740,6 +745,10 @@ bool isScopeEngaged();
 
 void CL_DrawScope( void )
 {
+#ifdef L1VR_NATIVE_FRAME
+    extern float VR_FrameScopeMask(void);
+    const float currentVLevel = VR_FrameScopeMask();
+#else
     const float scopeSize = 0.75;
     static float currentVLevel = 0.0;
     if (isScopeEngaged())
@@ -751,6 +760,7 @@ void CL_DrawScope( void )
             currentVLevel -= scopeSize * 0.05;
     }
 
+#endif
     if (currentVLevel > 0.0 &&
         currentVLevel < 1.0) {
         int x = (int) ((scr_width->integer / 2) * currentVLevel);

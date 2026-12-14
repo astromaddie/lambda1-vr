@@ -468,7 +468,11 @@ void HandleInput_Default( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew,
 
 			//Weapon Chooser
 			static bool weaponSwitched = false;
+#ifdef L1VR_NATIVE_FRAME
+			if (vr_smoothturn->value || vr_turn_angle->value != 0)
+#else
 			if (vr_turn_angle->value != 0) // if snap angle feature is enabled
+#endif
 			{
 				//The x axis of this same stick turns the player. A worn stick does not give a
 				//clean single-axis reading, so a hard turn can carry enough y to open the
@@ -620,6 +624,9 @@ void HandleInput_Default( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew,
 			//Run
 			sendButtonAction("+speed", pOffTrackedRemoteNew->Buttons & xrButton_Trigger);
 
+#ifdef L1VR_NATIVE_FRAME
+			VR_FrameTurn(pDominantTrackedRemoteNew);
+#else
 			static float joyx[4] = {0};
 			for (int j = 3; j > 0; --j)
 				joyx[j] = joyx[j-1];
@@ -670,6 +677,7 @@ void HandleInput_Default( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew,
 			{
 				decreaseSnap = true;
 			}
+#endif
 		}
 
         updateScopeAngles(forwardYaw);

@@ -764,11 +764,15 @@ void ovrFramebuffer_Resolve(ovrFramebuffer* frameBuffer) {
     // We now let the resolve happen implicitly.
 }
 
-void ovrFramebuffer_Acquire(ovrFramebuffer* frameBuffer) {
+static bool ovrFramebuffer_Acquire(ovrFramebuffer* frameBuffer) {
     // Acquire the swapchain image
     XrSwapchainImageAcquireInfo acquireInfo = {XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO, NULL};
-    OXR(xrAcquireSwapchainImage(
-            frameBuffer->ColorSwapChain.Handle, &acquireInfo, &frameBuffer->TextureSwapChainIndex));
+    XrResult acquired = xrAcquireSwapchainImage(
+            frameBuffer->ColorSwapChain.Handle, &acquireInfo, &frameBuffer->TextureSwapChainIndex);
+    if (XR_FAILED(acquired)) {
+        ALOGE("xrAcquireSwapchainImage failed (%d)", (int)acquired);
+        return false;
+    }
 
     XrSwapchainImageWaitInfo waitInfo;
     waitInfo.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO;
@@ -784,11 +788,17 @@ void ovrFramebuffer_Acquire(ovrFramebuffer* frameBuffer) {
                 i,
                 waitInfo.timeout * (1E-9));
     }
+    if (XR_FAILED(res))
+        ALOGE("xrWaitSwapchainImage failed (%d)", (int)res);
+    return XR_SUCCEEDED(res);
 }
 
-void ovrFramebuffer_Release(ovrFramebuffer* frameBuffer) {
+static bool ovrFramebuffer_Release(ovrFramebuffer* frameBuffer) {
     XrSwapchainImageReleaseInfo releaseInfo = {XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO, NULL};
-    OXR(xrReleaseSwapchainImage(frameBuffer->ColorSwapChain.Handle, &releaseInfo));
+    XrResult res = xrReleaseSwapchainImage(frameBuffer->ColorSwapChain.Handle, &releaseInfo);
+    if (XR_FAILED(res))
+        ALOGE("xrReleaseSwapchainImage failed (%d)", (int)res);
+    return XR_SUCCEEDED(res);
 }
 
 
@@ -1257,6 +1267,10 @@ GLboolean ovrApp_HandleXrEvents(ovrApp* app) {
 				ALOGI("[openxr] session state: %s", TBXR_SessionStateName(session_state_changed_event->state));
 #endif
 
+#ifdef L1VR_NATIVE_FRAME
+				if (session_state_changed_event->state != XR_SESSION_STATE_FOCUSED)
+					app->Focused = false;
+#endif
 				switch (session_state_changed_event->state) {
 					case XR_SESSION_STATE_FOCUSED:
 						app->Focused = true;
@@ -2436,12 +2450,56 @@ void TBXR_ClearFrameBuffer(int width, int height)
 	glDisable( GL_FRAMEBUFFER_SRGB );
 }
 
-void TBXR_prepareEyeBuffer(int eye )
+#ifdef L1VR_NATIVE_FRAME
+// The two queues advance together, including the single-view loading and menu frames.
+// Each owns its own index. Never assume the runtime returns the same slot for both.
+static bool pairAcquired;
+static unsigned renderedEyes;
+
+static bool TBXR_ReleasePair(void)
+{
+	if (!pairAcquired)
+		return false;
+
+	// Zink can still have the last picture in flight when the compositor reads it.
+	// Both passes have been flushed. Wait just once before releasing either image.
+	glFinish();
+	bool complete = renderedEyes == (VR_UseScreenLayer() ? 1u : 3u);
+	for (int i = 0; i < ovrMaxNumEyes; ++i) {
+		if (!ovrFramebuffer_Release(&gAppState.Renderer.FrameBuffer[i])) {
+			complete = false;
+			TBXR_exit(0);
+		}
+	}
+	pairAcquired = false;
+	return complete;
+}
+#endif
+
+bool TBXR_prepareEyeBuffer(int eye )
 {
 	ovrFramebuffer* frameBuffer = &(gAppState.Renderer.FrameBuffer[eye]);
-	ovrFramebuffer_Acquire(frameBuffer);
+#ifdef L1VR_NATIVE_FRAME
+	if (eye == 0) {
+		renderedEyes = 0;
+		for (int i = 0; i < ovrMaxNumEyes; ++i) {
+			if (!ovrFramebuffer_Acquire(&gAppState.Renderer.FrameBuffer[i])) {
+				// Only images that completed the wait can be released.
+				for (int j = 0; j < i; ++j)
+					ovrFramebuffer_Release(&gAppState.Renderer.FrameBuffer[j]);
+				TBXR_exit(0);
+				return false;
+			}
+		}
+		pairAcquired = true;
+	}
+#else
+	if (!ovrFramebuffer_Acquire(frameBuffer))
+		return false;
+#endif
 	ovrFramebuffer_SetCurrent(frameBuffer);
 	TBXR_ClearFrameBuffer(frameBuffer->ColorSwapChain.Width, frameBuffer->ColorSwapChain.Height);
+	return true;
 }
 
 void TBXR_finishEyeBuffer(int eye )
@@ -2463,7 +2521,12 @@ void TBXR_finishEyeBuffer(int eye )
 
 	//Clear edge to prevent smearing
 	ovrFramebuffer_Resolve(frameBuffer);
+#ifdef L1VR_NATIVE_FRAME
+	driverGL.Flush();
+	renderedEyes |= 1u << eye;
+#else
 	ovrFramebuffer_Release(frameBuffer);
+#endif
 	ovrFramebuffer_SetNone();
 }
 
@@ -2787,7 +2850,11 @@ void TBXR_submitFrame()
 	memset(gAppState.Layers, 0, sizeof(xrCompositorLayer_Union) * ovrMaxLayerCount);
 
 	XrCompositionLayerProjectionView projection_layer_elements[2] = {};
-#ifdef L1VR_STEAM_FRAME
+#ifdef L1VR_NATIVE_FRAME
+	if (!TBXR_ReleasePair() || !TBXR_ShouldRender()) {
+		// Standby or an interrupted stereo pass. Never present a stale partner.
+	} else
+#elif defined(L1VR_STEAM_FRAME)
 	if (!TBXR_ShouldRender()) {
 		//Nothing was drawn, so the frame goes in without layers
 	} else

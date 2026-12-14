@@ -379,7 +379,11 @@ void SCR_BeginLoadingPlaque( qboolean is_background )
 	if( cls.key_dest == key_console ) return;
 
 	cls.draw_changelevel = is_background ? false : true;
+#ifndef L1VR_NATIVE_FRAME
+	// The native XR loop owns the eye targets. A nested draw from the server
+	// transition would reuse the previous eye and draw outside its acquisition.
 	SCR_UpdateScreen();
+#endif
 	cls.disable_screen = host.realtime;
 	cls.disable_servercount = cl.servercount;
 	cl.background = is_background;		// set right state before svc_serverdata is came

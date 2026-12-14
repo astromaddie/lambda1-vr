@@ -58,6 +58,15 @@ enum {
 // compensation. Frame reserves the physical trigger for alternate fire.
 bool VrFrameMap_MoveStick(float *x, float *y);
 
+// Accumulate yaw once per predicted display time. A zero time suspends turning.
+typedef struct {
+	int64_t lastTime;
+	float samples[4];
+	int snapDirection;
+} frameTurn_t;
+
+float VrFrameMap_Turn(frameTurn_t *turn, int64_t displayTime, float x, bool smooth, float speed, float angle);
+
 // What one physical input does in a context, ACT_NONE when nothing
 int VrFrameMap_Action(int input, int context, bool leftHanded);
 

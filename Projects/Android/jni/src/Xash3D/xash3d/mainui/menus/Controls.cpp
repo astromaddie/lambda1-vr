@@ -72,6 +72,15 @@ private:
     CMenuCheckBox	useGesture;
     CMenuCheckBox	smoothTurn;
     CMenuSlider	snapTurnAngle;
+#ifdef L1VR_NATIVE_FRAME
+    CMenuSlider smoothTurnSpeed;
+
+    void UpdateTurnSlider()
+    {
+        snapTurnAngle.SetVisibility( !smoothTurn.bChecked );
+        smoothTurnSpeed.SetVisibility( smoothTurn.bChecked );
+    }
+#endif
     CMenuSlider useGestureBoundary;
 
     CMenuTable	controllerList;
@@ -129,17 +138,30 @@ void CMenuControls::_Init( void )
     reverseTorch.SetCoord( 320, 600 );
     reverseTorch.LinkCvar( "vr_reversetorch" );
 
-    smoothTurn.SetNameAndStatus( "Smooth Turn", "Toggles smooth turning" );
     smoothTurn.SetCoord( 720, 600 );
+#ifdef L1VR_NATIVE_FRAME
+    smoothTurn.SetNameAndStatus( "Smooth Turn", NULL );
+    smoothTurn.onChanged = VoidCb( &CMenuControls::UpdateTurnSlider );
+
+    smoothTurnSpeed.SetNameAndStatus( "Smooth Turn Speed  %.0f deg/s", NULL );
+    smoothTurnSpeed.Setup( 30.0f, 360.0f, 5.0f );
+    smoothTurnSpeed.SetCoord( 320, 750 );
+    smoothTurnSpeed.SetSize( 520, 40 );
+    smoothTurnSpeed.SetDrawValue( true );
+
+    snapTurnAngle.SetNameAndStatus( "Snap Angle  %.0f deg", NULL );
+#else
+    smoothTurn.SetNameAndStatus( "Smooth Turn", "Toggles smooth turning" );
     smoothTurn.LinkCvar( "vr_smoothturn" );
 
     snapTurnAngle.SetNameAndStatus( "Snap/Smooth Turn:", "Controller turn angle per frame" );
-    snapTurnAngle.Setup( 0.0, 90.0, 1.0f );
     snapTurnAngle.onChanged = CMenuEditable::WriteCvarCb;
+    snapTurnAngle.LinkCvar("vr_turn_angle");
+#endif
+    snapTurnAngle.Setup( 0.0, 90.0, 1.0f );
     snapTurnAngle.SetCoord( 320, 750 );
     snapTurnAngle.SetSize( 520, 40 );
     snapTurnAngle.SetDrawValue(true);
-    snapTurnAngle.LinkCvar("vr_turn_angle");
 
     useGestureBoundary.SetNameAndStatus( "Use Gesture Boundary", "Configures how far you need to reach to activate use gesture" );
     useGestureBoundary.Setup( 0.2, 0.5, 0.01f );
@@ -156,6 +178,9 @@ void CMenuControls::_Init( void )
     AddItem( headTorch );
     AddItem( reverseTorch );
     AddItem( handModels );
+#ifdef L1VR_NATIVE_FRAME
+    AddItem( smoothTurnSpeed );
+#endif
     AddItem( snapTurnAngle );
     AddItem( smoothTurn );
     AddItem( useGesture );
@@ -167,9 +192,20 @@ void CMenuControls::_VidInit()
 {
     prevMode = (int)EngFuncs::GetCvarFloat( "vr_control_scheme" );
 
+#ifdef L1VR_NATIVE_FRAME
+    // Reload even after Cancel or Back discarded unsaved changes.
+    smoothTurn.LinkCvar( "vr_smoothturn" );
+    smoothTurnSpeed.LinkCvar( "vr_smooth_turn_speed" );
+    snapTurnAngle.LinkCvar( "vr_turn_angle" );
+    UpdateTurnSlider();
+
+    // The left-handed schemes are 10..13 in the config and 4..7 in the table.
+    controllerList.SetCurrentIndex( prevMode >= 10 ? prevMode - 10 + 4 : prevMode );
+#else
     if (prevMode > 10)
         prevMode = (prevMode-10) + 4;
     controllerList.SetCurrentIndex( prevMode );
+#endif
 }
 
 
@@ -190,6 +226,9 @@ void CMenuControls::SetConfig( )
     headTorch.WriteCvar();
     reverseTorch.WriteCvar();
     handModels.WriteCvar();
+#ifdef L1VR_NATIVE_FRAME
+    smoothTurnSpeed.WriteCvar();
+#endif
     snapTurnAngle.WriteCvar();
     smoothTurn.WriteCvar();
     useGesture.WriteCvar();

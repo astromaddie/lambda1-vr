@@ -2323,6 +2323,10 @@ void Host_ClientFrame( )
 
 #endif
 
+#ifdef L1VR_NATIVE_FRAME
+	extern void VR_LockFrameLayer(void);
+	VR_LockFrameLayer();
+#endif
 	// update the screen
 	SCR_UpdateScreen ();
 

@@ -47,6 +47,24 @@ For a launch check I use an isolated copy of the profile and append `-dev 3 +map
 
 In six-second stationary samples on the Frame, each opening map submitted 723 frames. The Blue Shift menu submitted 723 and the Opposing Force menu submitted 722. SteamVR reported no drops or reprojections in those four windows. I checked the base game on `c0a0` after the shutdown change too. These are opening map measurements.
 
+## Section changes and analog turning
+
+I tested Half-Life at 2160 × 2160 per eye with a temporary profile. To repeat the route, start with `+map c1a0`. Move and turn in each section before running the next command in the console.
+
+```text
+changelevel c1a0d c1a0toc1a0d
+changelevel c1a0a c1a0dtoa
+changelevel c1a0b c1a0atob
+```
+
+I logged the eye, framebuffer and centre view at `R_SetupModelviewMatrix` and matched the draws to each OpenXR frame. On RC2, each change drew the loading plaque immediately with `vr_stereo_side` still set to the right eye. Those three extra draws went to framebuffer zero. The difference between the eye image indices modulo three went through 1, 0, 2 and 1. OpenXR gives each eye its own index, so that sequence alone doesn't tell us whether one eye showed an older image.
+
+The native loop now picks one layer for the pair, advances both image queues even on menus and waits for both draws before handing a stereo frame to OpenXR. Loading uses the normal frame loop. At 120 Hz I counted 581 paired world frames across those four maps on each build. Both runs had matching centre views before the eye offsets. The extra right draws went from three to zero and the queue offset stayed at zero in the second run. Five of 577 consecutive in-map display intervals exceeded 12.5 ms near map starts. The median was 8.33 ms. These are predicted display times. The trace can't measure perceived depth or latency through the lenses.
+
+I also ran the installed build through the same three changes. For this check I used the entity lump from each of the first three BSPs as a newer `maps/<map>.ent` file in a disposable profile. I gave the outgoing `trigger_changelevel` a unique target name and added a `trigger_auto` targeting it with `delay` set to 1.25 and `spawnflags` set to 1. This lets the player enter each map before the next change. Queueing all three changes with `wait` at startup blocked sign-on. With the triggers I saw four game starts, all three expected landmarks and a clean shutdown. The temporary entity files stay out of the installer.
+
+For the stick check I fed the same movement into the controller mapping at 72 and 120 Hz. With Smooth Turn at 120 degrees per second, 60% travel gave 60 degrees per second and full travel gave 120. The first 20% is a dead zone. Run `bash tools/steam_frame/tests/run_tests.sh` from the repo root to check the mapping at 72, 90 and 120 Hz. In Configuration → Controls, change modes and check that Cancel discards edits and OK keeps both slider values when you reopen the menu.
+
 ## Menu and movement checks
 
 On 13 December 2026 I ran the 0.2.0 installer payload and the patched build with the same Steam files and a clean test profile. I used `SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE="$PWD/menu.pcm" ./valve.sh -dev 3 +menu_controls`. I captured the menu before swapchain release. In six seconds I saw 3,951 failed shell image loads and silent PCM with 0.2.0. The fix brought this down to zero failed loads and 10,960 nonzero signed 16-bit samples. I checked the banner, checkboxes and both slider handles. The engine mounts the bundled `extras.pak` below the game files. The launcher fills in missing menu tiles from the installed APK and uses the generated Frame help tile.

@@ -28,6 +28,7 @@
 #include <client/client.h>
 
 #ifdef L1VR_NATIVE_FRAME
+#include "VrFrameMap.h"
 void CL_FinishVRFrame(void);
 #else
 #include "../gl4es/src/gl/loader.h"
@@ -69,8 +70,41 @@ LAMBDA1VR Stuff
 typedef void (*pfnChangeGame)( const char *progname );
 extern int Host_Main( int argc, const char **argv, const char *progname, int bChangeGame, pfnChangeGame func );
 
+#ifdef L1VR_NATIVE_FRAME
+// Client packets can change the active menu during the first Host_Frame.
+// Choose the presentation mode after those packets, before drawing either view.
+static bool layerLocked, screenForPair, scopeForPair, drawingPair;
+static float vignette, scopeMask;
+
+float VR_FrameVignette(void) { return vignette; }
+float VR_FrameScopeMask(void) { return scopeMask; }
+
+static float ApproachMask(float value, float goal, float rate)
+{
+	return value + fmaxf(-rate, fminf(rate, goal - value));
+}
+
+void VR_LockFrameLayer(void)
+{
+	if (drawingPair && !layerLocked)
+	{
+		screenForPair = VR_UseScreenLayer();
+		layerLocked = true;
+
+		// The vignette texture and the edge clears share one aperture per pair.
+		const float limit = fminf(1.0f, fmaxf(0.0f, vr_comfort_mask->value));
+		vignette = limit > 0 ? ApproachMask(vignette, player_moving ? limit : 0, limit * 0.10f) : 0;
+		scopeMask = ApproachMask(scopeMask, scopeForPair ? 0.75f : 0, 0.075f);
+	}
+}
+#endif
+
 bool VR_UseScreenLayer()
 {
+#ifdef L1VR_NATIVE_FRAME
+	if (layerLocked)
+		return screenForPair;
+#endif
 #ifdef L1VR_STEAM_FRAME
 	if (vr_flat_screen != NULL && vr_flat_screen->integer != 0)
 	{
@@ -225,6 +259,10 @@ bool isMultiplayer()
 
 bool isScopeEngaged()
 {
+#ifdef L1VR_NATIVE_FRAME
+	if (drawingPair)
+		return scopeForPair;
+#endif
 	return (cl.scr_fov != 0 &&	cl.scr_fov  < vrFOV);
 }
 
@@ -483,6 +521,10 @@ void Android_MessageBox(const char *title, const char *text)
 convar_t 	*vibration_enable;
 convar_t	*vr_smoothturn;
 convar_t	*vr_turn_angle;
+#ifdef L1VR_NATIVE_FRAME
+static convar_t *vr_smooth_turn_speed;
+static frameTurn_t turn;
+#endif
 convar_t	*vr_reloadtimeoutms;
 convar_t	*vr_positional_factor;
 convar_t	*vr_walkdirection;
@@ -542,7 +584,13 @@ void VR_Init()
 
 	//Create Cvars
     vr_smoothturn = Cvar_Get( "vr_smoothturn", "0", CVAR_ARCHIVE, "Enables smooth turning" );
+#ifdef L1VR_NATIVE_FRAME
+	turn = (frameTurn_t){0};
+	vr_turn_angle = Cvar_Get( "vr_turn_angle", "45", CVAR_ARCHIVE, "Snap turn angle in degrees" );
+	vr_smooth_turn_speed = Cvar_Get( "vr_smooth_turn_speed", "120", CVAR_ARCHIVE, "Full-stick smooth turn speed in degrees per second (30-360)" );
+#else
 	vr_turn_angle = Cvar_Get( "vr_turn_angle", "45", CVAR_ARCHIVE, "Sets the angle for snap-turn, set to < 10.0 to enable smooth turning" );
+#endif
 	vr_reloadtimeoutms = Cvar_Get( "vr_reloadtimeoutms", "200", CVAR_ARCHIVE, "How quickly the grip trigger needs to be release to initiate a reload" );
 	vr_positional_factor = Cvar_Get( "vr_positional_factor", "3000", CVAR_ARCHIVE, "Number that makes positional tracking work" );
     vr_walkdirection = Cvar_Get( "vr_walkdirection", "1", CVAR_ARCHIVE, "1 - Use HMD for direction, 0 - Use off-hand controller for direction" );
@@ -621,8 +669,31 @@ void VR_Init()
 }
 
 
+#ifdef L1VR_NATIVE_FRAME
+void VR_FrameTurn(const ovrInputStateTrackedRemote *controller)
+{
+	const bool playing = controller && cls.state == ca_active && !cl.refdef.paused &&
+		!cl.refdef.intermission && !cls.disable_screen && gAppState.Focused;
+	const bool smooth = vr_smoothturn->value != 0;
+	const float delta = VrFrameMap_Turn(&turn, playing ? gAppState.FrameState.predictedDisplayTime : 0,
+		playing ? controller->Joystick.x : 0, smooth, vr_smooth_turn_speed->value, vr_turn_angle->value);
+	player_moving |= smooth && delta != 0;
+	snapTurn += delta;
+	if (snapTurn > 180.0f) snapTurn -= 360.0f;
+	if (snapTurn < -180.0f) snapTurn += 360.0f;
+}
+#endif
+
 void VR_HandleControllerInput() {
 	TBXR_UpdateControllers();
+#ifdef L1VR_NATIVE_FRAME
+	// Menus and one-controller schemes bypass VR_FrameTurn entirely.
+	static int server, scheme;
+	if (VR_UseScreenLayer() || server != cl.servercount || scheme != vr_control_scheme->integer)
+		turn = (frameTurn_t){0};
+	server = cl.servercount;
+	scheme = vr_control_scheme->integer;
+#endif
 	
 	//Call additional control schemes here
 	switch (vr_control_scheme->integer)
@@ -759,10 +830,15 @@ void * AppThreadFunction( void * parm )
 				//Set everything up
 				Host_BeginFrame();
 
+#ifdef L1VR_NATIVE_FRAME
+				scopeForPair = isScopeEngaged();
+				drawingPair = true;
+#endif
 				// Render the eye images.
 				for (int eye = 0; eye < ovrMaxNumEyes && isHostAlive(); eye++)
 				{
-					TBXR_prepareEyeBuffer(eye);
+					if (!TBXR_prepareEyeBuffer(eye))
+						break;
 
 					if (gAppState.FrameState.shouldRender)
 					{
@@ -801,6 +877,9 @@ void * AppThreadFunction( void * parm )
 						GL( glClearColor( 0.0f, 0.0f, 0.0f, 1.0f ) );
 
 						//Glide comfort mask in and out
+#ifdef L1VR_NATIVE_FRAME
+						const float currentVLevel = fmaxf(vignette, scopeMask);
+#else
 						static float currentVLevel = 0.0f;
 
 						//Hack to surround scope sight with blackness
@@ -820,6 +899,7 @@ void * AppThreadFunction( void * parm )
 								currentVLevel -= v * 0.05;
 						}
 
+#endif
 						bool useMask = (currentVLevel > 0.0f && currentVLevel <= 1.0f);
 
 						float left, right, bottom, top;
@@ -883,6 +963,9 @@ void * AppThreadFunction( void * parm )
 				Host_EndFrame();
 
 				TBXR_submitFrame();
+#ifdef L1VR_NATIVE_FRAME
+				layerLocked = drawingPair = false;
+#endif
 			}
 		}
 	}

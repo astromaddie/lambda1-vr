@@ -590,6 +590,9 @@ void HandleInput_Alt( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew, ovr
 			//Run
 			sendButtonAction("+speed", pOffTrackedRemoteNew->Buttons & xrButton_Trigger);
 
+#ifdef L1VR_NATIVE_FRAME
+			VR_FrameTurn(selectingWeapon ? NULL : pDominantTrackedRemoteNew);
+#else
 			static float joyx[4] = {0};
 			for (int j = 3; j > 0; --j)
 				joyx[j] = joyx[j-1];
@@ -647,6 +650,7 @@ void HandleInput_Alt( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew, ovr
 					decreaseSnap = true;
 				}
 			}
+#endif
 		}
 
         updateScopeAngles(forwardYaw);

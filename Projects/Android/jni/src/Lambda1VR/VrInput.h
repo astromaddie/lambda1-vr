@@ -24,6 +24,10 @@ extern float positional_movementSideways;
 extern float positional_movementForward;
 extern float snapTurn;
 
+#ifdef L1VR_NATIVE_FRAME
+void VR_FrameTurn(const ovrInputStateTrackedRemote *controller);
+#endif
+
 
 void sendButtonAction(const char* action, long buttonDown);
 void sendButtonActionSimple(const char* action);

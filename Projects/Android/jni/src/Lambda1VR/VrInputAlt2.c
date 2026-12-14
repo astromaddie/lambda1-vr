@@ -463,7 +463,11 @@ void HandleInput_Alt2( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew, ov
 
 			//Weapon Chooser
 			static bool weaponSwitched = false;
+#ifdef L1VR_NATIVE_FRAME
+			if (vr_smoothturn->value || vr_turn_angle->value != 0)
+#else
 			if (vr_turn_angle->value != 0) // if snap angle feature is enabled
+#endif
 			{
 				if (between(-0.25f, pOffTrackedRemoteNew->Joystick.x, 0.25f) &&
 					(between(0.75f, pOffTrackedRemoteNew->Joystick.y, 1.0f) ||
@@ -609,6 +613,9 @@ void HandleInput_Alt2( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew, ov
 			//Run
 			sendButtonAction("+speed", pOffTrackedRemoteNew->Buttons & xrButton_Trigger);
 
+#ifdef L1VR_NATIVE_FRAME
+			VR_FrameTurn(pOffTrackedRemoteNew);
+#else
 			static float joyx[4] = {0};
 			for (int j = 3; j > 0; --j)
 				joyx[j] = joyx[j-1];
@@ -659,6 +666,7 @@ void HandleInput_Alt2( ovrInputStateTrackedRemote *pDominantTrackedRemoteNew, ov
 			{
 				decreaseSnap = true;
 			}
+#endif
 		}
 
         updateScopeAngles(forwardYaw);

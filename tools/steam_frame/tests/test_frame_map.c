@@ -71,9 +71,63 @@ static void testMoveStick(void)
 	}
 }
 
+static void testTurnStick(void)
+{
+	const int rates[] = {72, 90, 120};
+	const int64_t start = 1600000000000000LL;
+	const int64_t step = 10000000; // 10 ms
+	for (int i = 0; i < 3; ++i) {
+		int hz = rates[i];
+		for (int j = -5; j <= 5; ++j) {
+			frameTurn_t turn = {0};
+			float yaw = 0;
+			for (int frame = 0; frame <= hz; ++frame) {
+				const int64_t time = start + frame * 1000000000LL / hz;
+				yaw += VrFrameMap_Turn(&turn, time, j / 5.0f, true, 120, 0);
+				if (VrFrameMap_Turn(&turn, time, j / 5.0f, true, 120, 0))
+					FAIL("second eye turned at %d Hz", hz);
+			}
+			// 20% is still inside the dead zone. Each further fifth adds 30 deg/s.
+			const float expected = j < 0 ? (-j - 1) * 30 : j > 0 ? -(j - 1) * 30 : 0;
+			if (fabsf(yaw - expected) > 0.001f)
+				FAIL("turn at %d Hz, stick %.1f: got %.4f, expected %.4f", hz, j / 5.0f, yaw, expected);
+		}
+	}
+
+	frameTurn_t turn = {0};
+	if (VrFrameMap_Turn(&turn, start, 1, true, 120, 45) ||
+	    fabsf(VrFrameMap_Turn(&turn, start + step, 1.1f, true, 480, 45) + 3.6f) > 1e-5f ||
+	    fabsf(VrFrameMap_Turn(&turn, start + step * 2, -1, true, 10, 45) - 0.3f) > 1e-5f ||
+	    VrFrameMap_Turn(&turn, start + step * 3, 0.19f, true, 120, 45))
+		FAIL("first frame, speed limits, stick range or return to neutral");
+	if (VrFrameMap_Turn(&turn, 0, 1, true, 120, 45) ||
+	    VrFrameMap_Turn(&turn, start + step * 4, 1, true, 120, 45) ||
+	    VrFrameMap_Turn(&turn, start, 1, true, 120, 45) ||
+	    VrFrameMap_Turn(&turn, start + step * 11, 1, true, 120, 45) ||
+	    fabsf(VrFrameMap_Turn(&turn, start + step * 12, 1, true, 120, 45) + 1.2f) > 1e-5f)
+		FAIL("turn across pause, clock reset, hitch or resume");
+
+	if (fabsf(VrFrameMap_Turn(&turn, start + step * 13, 0.21f, true, 200, 45) + 0.025f) > 1e-5f)
+		FAIL("lost fine analog travel above the dead zone");
+
+	turn = (frameTurn_t){0};
+	const float axes[] = {1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, -1, -1, -1, -1};
+	for (int i = 0; i < (int)(sizeof(axes) / sizeof(axes[0])); ++i) {
+		float expected = (i == 2 || i == 11) ? -45 : i == 15 ? 45 : 0;
+		if (VrFrameMap_Turn(&turn, start + i * step, axes[i], false, 360, 45) != expected ||
+		    VrFrameMap_Turn(&turn, start + i * step, axes[i], false, 360, 45))
+			FAIL("snap filter, hold or re-arm at sample %d", i);
+	}
+	turn = (frameTurn_t){0};
+	for (int i = 0; i < 5; ++i)
+		if (VrFrameMap_Turn(&turn, start + i * step, 1, false, 120, 0))
+			FAIL("zero snap angle should leave turning disabled");
+}
+
 int main(int argc, char** argv)
 {
 	testMoveStick();
+	testTurnStick();
 	int rowCount;
 	const frameMapRow_t* rows = VrFrameMap_Rows(&rowCount);
 
